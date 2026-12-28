@@ -1,0 +1,236 @@
+/* ============================================================================
+ * RoyTable Design System Tokens (Light & Dark Modes)
+ * Ported from Airtable Pass 1 & Pass 2 Deep-Scan (02_airtable_design_system.json & 03_airtable_deep_scan.json)
+ * ============================================================================ */
+
+:root {
+  color-scheme: light;
+
+  /* Layout Dimensions */
+  --topbar-height: 56px;
+  --table-tabbar-height: 32px;
+  --view-toolbar-height: 44px;
+  --workspace-topbar-height: 56px;
+  --workspace-sidebar-width: 280px;
+  --workspace-sidebar-footer-height: 52.8px;
+  --base-mini-rail-width: 56px;
+  --base-project-sidebar-width: 280px;
+  --nc-chat-panel-offset: 0px;
+
+  /* Airtable 10-Color Palette Scale */
+  --at-blue: rgb(22, 110, 225);
+  --at-blue-dark1: rgb(13, 82, 172);
+  --at-blue-dusty: rgb(59, 102, 163);
+  --at-blue-light1: rgb(160, 198, 255);
+  --at-blue-light2: rgb(209, 226, 255);
+  --at-blue-light3: rgb(241, 245, 255);
+
+  --at-cyan: rgb(57, 202, 255);
+  --at-cyan-dark1: rgb(15, 104, 162);
+  --at-cyan-dusty: rgb(16, 125, 163);
+  --at-cyan-light1: rgb(136, 219, 255);
+  --at-cyan-light2: rgb(196, 236, 255);
+  --at-cyan-light3: rgb(227, 250, 253);
+
+  --at-teal: rgb(1, 221, 213);
+  --at-teal-dark1: rgb(23, 114, 110);
+  --at-teal-dusty: rgb(13, 127, 120);
+  --at-teal-light1: rgb(116, 235, 225);
+  --at-teal-light2: rgb(193, 245, 240);
+  --at-teal-light3: rgb(228, 251, 251);
+
+  --at-green: rgb(4, 138, 14);
+  --at-green-dark1: rgb(0, 100, 0);
+  --at-green-dusty: rgb(64, 124, 74);
+  --at-green-light1: rgb(154, 224, 149);
+  --at-green-light2: rgb(207, 245, 209);
+  --at-green-light3: rgb(230, 252, 232);
+
+  --at-yellow: rgb(255, 186, 5);
+  --at-yellow-dark1: rgb(175, 96, 2);
+  --at-yellow-dusty: rgb(162, 104, 17);
+  --at-yellow-light1: rgb(255, 214, 107);
+  --at-yellow-light2: rgb(255, 234, 182);
+  --at-yellow-light3: rgb(255, 246, 221);
+
+  --at-orange: rgb(213, 68, 1);
+  --at-orange-dark1: rgb(170, 45, 0);
+  --at-orange-dusty: rgb(148, 77, 55);
+  --at-orange-light1: rgb(255, 182, 142);
+  --at-orange-light2: rgb(255, 224, 204);
+  --at-orange-light3: rgb(255, 236, 227);
+
+  --at-red: rgb(220, 4, 59);
+  --at-red-dark1: rgb(177, 15, 65);
+  --at-red-dusty: rgb(153, 69, 90);
+  --at-red-light1: rgb(255, 166, 193);
+  --at-red-light2: rgb(255, 212, 224);
+  --at-red-light3: rgb(255, 242, 250);
+
+  --at-pink: rgb(221, 4, 168);
+  --at-pink-dark1: rgb(171, 10, 131);
+  --at-pink-dusty: rgb(140, 63, 120);
+  --at-pink-light1: rgb(247, 151, 239);
+  --at-pink-light2: rgb(250, 210, 252);
+  --at-pink-light3: rgb(255, 241, 255);
+
+  --at-purple: rgb(124, 55, 239);
+  --at-purple-dark1: rgb(98, 49, 174);
+  --at-purple-dusty: rgb(99, 73, 141);
+  --at-purple-light1: rgb(191, 174, 252);
+  --at-purple-light2: rgb(224, 218, 253);
+  --at-purple-light3: rgb(252, 243, 255);
+
+  /* Airtable Cool Gray Scale */
+  --at-gray-25: rgb(249, 250, 251);
+  --at-gray-50: rgb(246, 248, 252);
+  --at-gray-75: rgb(242, 244, 248);
+  --at-gray-100: rgb(229, 233, 240);
+  --at-gray-200: rgb(218, 222, 230);
+  --at-gray-300: rgb(196, 199, 205);
+  --at-gray-400: rgb(145, 149, 156);
+  --at-gray-500: rgb(97, 102, 112);
+  --at-gray-600: rgb(65, 69, 77);
+  --at-gray-700: rgb(49, 53, 62);
+  --at-gray-800: rgb(29, 31, 37);
+  --at-gray-900: rgb(17, 18, 21);
+
+  /* Elevation Shadows & Radii */
+  --elevation-low: 0px 0px 1px rgba(0, 0, 0, 0.32), 0px 0px 2px rgba(0, 0, 0, 0.08), 0px 1px 3px rgba(0, 0, 0, 0.08);
+  --elevation-low-hover: 0px 0px 1px rgba(0, 0, 0, 0.32), 0px 0px 3px rgba(0, 0, 0, 0.11), 0px 1px 4px rgba(0, 0, 0, 0.12);
+  --elevation-medium: 0px 0px 1px 0px rgba(0, 0, 0, 0.24), 0px 0px 2px 0px rgba(0, 0, 0, 0.08), 0px 2px 4px 0px rgba(0, 0, 0, 0.08);
+  --elevation-medium-hover: 0px 0px 1px 0px rgba(0, 0, 0, 0.48), 0px 0px 2px 0px rgba(0, 0, 0, 0.08), 0px 2px 4px 0px rgba(0, 0, 0, 0.12), 0px 2px 8px 0px rgba(0, 0, 0, 0.08);
+  --elevation-high: 0px 0px 1px rgba(0, 0, 0, 0.24), 0px 0px 2px rgba(0, 0, 0, 0.16), 0px 3px 4px rgba(0, 0, 0, 0.06), 0px 6px 8px rgba(0, 0, 0, 0.06), 0px 12px 16px rgba(0, 0, 0, 0.08), 0px 18px 32px rgba(0, 0, 0, 0.06);
+
+  --radius-default: 3px;
+  --radius-big: 6px;
+  --radius-huge: 12px;
+
+  /* Semantic View-Type Icon Colors */
+  --at-view-grid: rgb(22, 110, 225);
+  --at-view-list: rgb(13, 82, 172);
+  --at-view-kanban: rgb(4, 138, 14);
+  --at-view-calendar: rgb(213, 68, 1);
+  --at-view-gallery: rgb(124, 55, 239);
+  --at-view-timeline: rgb(220, 4, 59);
+  --at-view-gantt: rgb(23, 114, 110);
+  --at-view-map: rgb(15, 104, 162);
+  --at-view-form: rgb(221, 4, 168);
+
+  --color-primary: 22, 110, 225;
+  --color-accent: 221, 4, 168;
+
+  /* Ant Design Primary Palette (Airtable Blue) */
+  --ant-primary-color: rgb(22, 110, 225);
+  --ant-primary-color-hover: rgb(13, 82, 172);
+  --ant-primary-color-active: rgb(13, 82, 172);
+  --ant-primary-color-disabled: rgb(160, 198, 255);
+  --ant-primary-color-outline: rgba(22, 110, 225, 0.2);
+
+  /* Light Mode Surfaces */
+  --nc-bg-canvas: #ffffff;
+  --rgb-nc-bg-canvas: 255, 255, 255;
+  --nc-bg-elevated: #ffffff;
+  --rgb-nc-bg-elevated: 255, 255, 255;
+  --nc-bg-subtle: var(--at-gray-75);
+  --nc-bg-subtler: var(--at-gray-50);
+  --nc-bg-input: var(--at-gray-75);
+  --nc-border-input: rgba(0, 0, 0, 0.1);
+  --nc-bg-tooltip: var(--at-gray-800);
+  --rgb-nc-bg-tooltip: 29, 31, 37;
+  --nc-grid-line: rgba(0, 0, 0, 0.1);
+
+  --color-minisidebar-bg: #ffffff;
+  --color-sidebar-bg: #ffffff;
+  --color-base-white: #ffffff;
+  --color-gray-50: var(--at-gray-50);
+  --color-gray-100: var(--at-gray-75);
+  --color-gray-200: var(--at-gray-100);
+  --color-gray-500: var(--at-gray-500);
+  --color-gray-600: var(--at-gray-600);
+  --color-gray-800: var(--at-gray-800);
+  --color-brand-50: var(--at-blue-light3);
+
+  --nc-grid-header-bg: var(--at-gray-50);
+  --nc-grid-row-bg: #ffffff;
+  --nc-grid-footer-bg: var(--at-gray-25);
+  --nc-sidebar-active-bg: var(--at-gray-75);
+  --nc-minirail-active-bg: var(--at-blue-light2);
+  --nc-nocoai-fab-bg: var(--at-pink-light3);
+  --nc-nocoai-fab-text: var(--at-pink-dark1);
+  --nc-notification-dot: var(--at-red);
+  --nc-user-avatar-bg: var(--at-blue);
+  --nc-project-card-tile: var(--at-blue-light3);
+
+  --nc-text-primary: rgb(29, 31, 37);
+  --nc-text-secondary: rgb(65, 69, 77);
+  --nc-text-muted: rgb(97, 102, 112);
+  --nc-hover-bg: var(--at-gray-75);
+  --nc-border-subtle: rgba(0, 0, 0, 0.08);
+  --nc-list-guide-line: #d1d5db;
+  --nc-list-row-border: #e5e7eb;
+  --nc-cb-unchecked-border: #d1d5db;
+  --nc-cb-checked-bg: #ebfbf0;
+  --nc-cb-checked-fg: #16a34a;
+
+  /* vue-grid-layout vars */
+  --vgl-placeholder-bg: rgba(22, 110, 225, 0.16);
+  --vgl-placeholder-opacity: 20%;
+  --vgl-placeholder-z-index: 2;
+  --vgl-item-resizing-z-index: 3;
+  --vgl-item-resizing-opacity: 60%;
+  --vgl-item-dragging-z-index: 3;
+  --vgl-item-dragging-opacity: 100%;
+  --vgl-resizer-size: 10px;
+  --vgl-resizer-border-color: #444;
+  --vgl-resizer-border-width: 2px;
+}
+
+/* Dark Mode Overrides — Cohesive Airtable Cool Gray Scale */
+[theme='dark'],
+html.dark {
+  color-scheme: dark;
+
+  --nc-bg-canvas: rgb(17, 18, 21);
+  --rgb-nc-bg-canvas: 17, 18, 21;
+  --nc-bg-elevated: rgb(29, 31, 37);
+  --rgb-nc-bg-elevated: 29, 31, 37;
+  --nc-bg-subtle: rgb(49, 53, 62);
+  --nc-bg-subtler: rgb(35, 38, 45);
+  --nc-bg-input: rgba(195, 212, 249, 0.12);
+  --nc-border-input: rgba(255, 255, 255, 0.12);
+  --nc-bg-tooltip: rgb(49, 53, 62);
+  --rgb-nc-bg-tooltip: 49, 53, 62;
+  --nc-grid-line: rgba(255, 255, 255, 0.1);
+
+  --color-minisidebar-bg: rgb(23, 25, 30);
+  --color-sidebar-bg: rgb(25, 27, 33);
+  --color-base-white: rgb(29, 31, 37);
+  --color-gray-50: rgb(35, 38, 45);
+  --color-gray-100: rgb(42, 45, 53);
+  --color-gray-200: rgb(49, 53, 62);
+  --color-gray-500: rgb(145, 149, 156);
+  --color-gray-600: rgb(229, 233, 240);
+  --color-gray-800: #ffffff;
+  --color-brand-50: rgba(22, 110, 225, 0.18);
+
+  --nc-grid-header-bg: rgb(35, 38, 45);
+  --nc-grid-row-bg: rgb(29, 31, 37);
+  --nc-grid-footer-bg: rgb(25, 27, 33);
+  --nc-sidebar-active-bg: rgb(49, 53, 62);
+  --nc-minirail-active-bg: rgba(22, 110, 225, 0.22);
+  --nc-nocoai-fab-bg: rgba(221, 4, 168, 0.18);
+  --nc-nocoai-fab-text: rgb(247, 151, 239);
+  --nc-project-card-tile: rgba(22, 110, 225, 0.2);
+
+  --nc-text-primary: rgb(246, 248, 252);
+  --nc-text-secondary: rgb(218, 222, 230);
+  --nc-text-muted: rgb(145, 149, 156);
+  --nc-hover-bg: rgb(42, 45, 53);
+  --nc-border-subtle: rgba(255, 255, 255, 0.08);
+  --nc-list-guide-line: #374151;
+  --nc-list-row-border: #2d3748;
+  --nc-cb-unchecked-border: #4b5563;
+  --nc-cb-checked-bg: rgba(34, 197, 94, 0.16);
+  --nc-cb-checked-fg: #4ade80;
+}
