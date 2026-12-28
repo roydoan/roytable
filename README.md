@@ -5,7 +5,7 @@
 <h1 align="center">RoyTable</h1>
 
 <p align="center">
-  <strong>Không gian làm việc & ERP kiểu Airtable — Tự lưu trữ, thuần Offline, không cần Docker.</strong>
+  <strong>Self-hosted, local-first Airtable-style workspace & ERP — zero Docker required.</strong>
 </p>
 
 <p align="center">
@@ -16,136 +16,137 @@
   <img src="https://img.shields.io/badge/MCP-Server-6E56CF?style=flat-square" alt="MCP Server" />
 </p>
 
----
-
-## Tính năng nổi bật
-
-- **8 chế độ xem dữ liệu:**
-  - **Lưới (Grid):** Nhóm bản ghi thông minh, màu nền pill pastel, định dạng tiền tệ VNĐ, hộp kiểm đồng nhất, tự động nhận diện liên kết URL/email.
-  - **Kanban:** Kéo thả thẻ giữa các cột trạng thái mượt mà.
-  - **Lịch (Calendar):** Hiển thị tiến độ theo tháng/tuần với kéo thả đổi ngày.
-  - **Dòng thời gian (Timeline):** Thanh lịch trình pastel theo thời gian thực.
-  - **Gantt:** Biểu đồ tiến độ công việc trực quan.
-  - **Thư viện thẻ (Gallery):** Xem bản ghi dạng thẻ ảnh trực quan.
-  - **Danh sách (List):** Phân cấp nhóm gọn gàng, rõ ràng.
-  - **Biểu mẫu (Form):** Thu thập dữ liệu trực tiếp vào bảng.
-- **Trình dựng Giao diện (`Interfaces`) & Bảng điều khiển (`Dashboards`):**
-  - Thiết kế bố cục đa trang kéo thả, bộ lọc trực tiếp theo thẻ tab hoặc danh sách thả xuống, chế độ xem trước toàn màn hình theo vai trò.
-- **Tệp đính kèm chuẩn Airtable:**
-  - Tự động lưu ngay khi tải lên, hỗ trợ **dán nhanh ảnh chụp màn hình (`Ctrl+V`)** trực tiếp vào ô, phóng to ảnh toàn màn hình (**Lightbox**), và cảnh báo an toàn trước khi chuyển đổi loại cột dữ liệu.
-- **RoyAI & Máy chủ MCP nội bộ (`/mcp`):**
-  - Hỗ trợ **Antigravity CLI (`agy`)** không cần API key (tự động tải toàn bộ mô hình live, tách riêng chọn **Mô hình** & **Mức độ suy luận**), cùng OpenAI, Anthropic Claude, Google Gemini và Ollama.
-  - Tích hợp công cụ **thống kê SQL toàn bảng (`aggregate_records`)** trả về số liệu `COUNT`/`SUM`/`AVG`/`MIN`/`MAX` chính xác 100% không bị cắt dữ liệu.
-  - Hỗ trợ **thêm/sửa bản ghi hàng loạt** (`bulk_create_records`, `bulk_update_records`) với **hộp xác nhận an toàn** khi tác động `> 5` dòng hoặc khi xóa dữ liệu.
-  - Tích hợp máy chủ **`/mcp`** (18 công cụ) để kết nối trực tiếp với Antigravity, Claude, Cursor và các công cụ hỗ trợ MCP khác.
-- **Thuần Offline, Không cần Docker:**
-  - Chạy mặc định bằng **Portable PostgreSQL 16** + lưu tệp trên ổ cứng + bộ nhớ trong ngay trên Windows.
-  - Dễ dàng chuyển sang chế độ **Nhiều máy / Đội nhóm** (PostgreSQL LAN / Neon / Supabase + S3 / Cloudflare R2) ngay trong **`Cài đặt → Hệ thống & Lưu trữ`**.
-- **Quản lý Trang chủ & Dữ liệu an toàn:**
-  - Gắn sao dự án, **Thùng rác** (tự động xóa vĩnh viễn sau 30 ngày), **Hoàn tác (`UNDO`)** thao tác, tự động xoay vòng log khi khởi động.
-  - Nút **`Mở thư mục dữ liệu`** và **`Dọn rác & Tối ưu ngay` (`VACUUM`)** ngay trong phần cài đặt hệ thống.
+<p align="center"><strong>English</strong> · <a href="README.vi.md">Tiếng Việt</a></p>
 
 ---
 
-## Ảnh minh họa
+## Key Features
 
-### 1. Trang chủ Không gian làm việc (`Workspace Home`)
-![Trang chủ RoyTable](docs/screenshots/01-workspace-home.png)
-
-### 2. Chế độ xem Lưới (`Grid View`)
-![Chế độ xem Lưới](docs/screenshots/02-grid-view.png)
-
-### 3. Bảng Kanban (`Kanban View`)
-![Bảng Kanban](docs/screenshots/03-kanban-view.png)
-
-### 4. Tiến độ (`Timeline View`)
-![Tiến độ Timeline](docs/screenshots/04-timeline-view.png)
-
-### 5. Trình dựng Giao diện (`Interfaces`)
-![Giao diện Interfaces](docs/screenshots/05-interfaces.png)
-
-### 6. Trợ lý AI (`RoyAI`)
-![Trợ lý RoyAI](docs/screenshots/06-royai-assistant.png)
-
-### 7. Hệ thống & Lưu trữ (`Không cần Docker`)
-![Hệ thống và Lưu trữ](docs/screenshots/07-system-storage.png)
+- **8 Data Views:**
+  - **Grid:** Smart grouping, pastel select pills, currency formatting, consistent checkboxes, and auto-linkified URLs/emails.
+  - **Kanban:** Smooth drag-and-drop cards across status stacks.
+  - **Calendar:** Month/week schedule view with drag-and-drop rescheduling.
+  - **Timeline:** Pastel schedule bars across a scrollable timeline.
+  - **Gantt:** Visual project progress chart.
+  - **Gallery:** Card-based record browser with clean cover/field previews.
+  - **List:** Compact hierarchical grouped list view.
+  - **Form:** Collect records directly into your table.
+- **Interface Builder (`Interfaces`) & Dashboards (`Dashboards`):**
+  - Multi-page drag-and-drop layouts, live tab/dropdown user filters, and full-width role-based preview mode.
+- **Airtable-Grade Attachments:**
+  - Auto-save on upload, direct **clipboard screenshot paste (`Ctrl+V`)** into cells, fullscreen **Lightbox** preview, and safe conversion warnings when changing field types.
+- **RoyAI & Built-in MCP Server (`/mcp`):**
+  - First-class **Antigravity CLI (`agy`)** integration with zero API key required (auto-loads live models with split **Model** & **Thinking Effort** selectors), plus OpenAI, Anthropic Claude, Google Gemini, and Ollama.
+  - Exact full-table **SQL aggregation (`aggregate_records`)** for `COUNT`/`SUM`/`AVG`/`MIN`/`MAX` with zero truncation.
+  - **Bulk write tools** (`bulk_create_records`, `bulk_update_records`) with an explicit **confirmation guardrail** for `> 5` affected rows or destructive actions.
+  - Built-in **`/mcp`** server (18 tools) to connect Antigravity, Claude Desktop, Cursor, and other MCP clients.
+- **Pure Offline, Zero-Docker:**
+  - Runs out of the box with **Portable PostgreSQL 16**, local disk storage, and in-memory queues on Windows.
+  - Switch seamlessly to **Multi-Machine / Team Mode** (LAN PostgreSQL / Neon / Supabase + S3 / Cloudflare R2) right inside **`Settings → System & Storage`**.
+- **Safe Workspace & Storage Management:**
+  - Starred projects, **Trash** (auto-purged after 30 days), **Undo** support, automatic startup log rotation, **`Open Data Folder`**, and 1-click **`Cleanup & VACUUM`**.
 
 ---
 
-## Yêu cầu hệ thống & Cài đặt lần đầu (Windows — 1 Click)
+## Screenshots
 
-- **Hệ điều hành:** Windows 10 / 11 (64-bit)
-- **Dung lượng trống:** ~1.5 GB (cho thư viện & Portable PostgreSQL 16)
-- **Không cần cài Docker, không yêu cầu quyền Administrator.**
+### 1. Workspace Home
+![RoyTable Workspace Home](docs/screenshots/01-workspace-home.png)
 
-### Bước 1: Tải mã nguồn
+### 2. Grid View
+![RoyTable Grid View](docs/screenshots/02-grid-view.png)
+
+### 3. Kanban View
+![RoyTable Kanban View](docs/screenshots/03-kanban-view.png)
+
+### 4. Timeline View
+![RoyTable Timeline View](docs/screenshots/04-timeline-view.png)
+
+### 5. Interface Builder (`Interfaces`)
+![RoyTable Interfaces](docs/screenshots/05-interfaces.png)
+
+### 6. RoyAI Assistant
+![RoyTable RoyAI Assistant](docs/screenshots/06-royai-assistant.png)
+
+### 7. System & Storage (`Zero-Docker`)
+![RoyTable System and Storage](docs/screenshots/07-system-storage.png)
+
+---
+
+## Requirements & First-Time Setup (Windows — 1 Click)
+
+- **OS:** Windows 10 / 11 (64-bit)
+- **Disk Space:** ~1.5 GB (for dependencies and Portable PostgreSQL 16)
+- **No Docker and no Administrator privileges required.**
+
+### Step 1: Clone the repository
 ```bash
 git clone https://github.com/roydoan/roytable.git
 cd roytable
 ```
 
-### Bước 2: Chạy trình cài đặt tự động
-Nhấp đúp vào **`Setup-RoyTable-FirstTime.bat`**. Trình cài đặt sẽ tự động thực hiện 6 bước:
-1. Kiểm tra / cài đặt **Node.js 20+** và **pnpm**.
-2. Tải và khởi tạo **Portable PostgreSQL 16** tại `data/postgres16` (không cần Docker hay cài dịch vụ hệ thống).
-3. Tạo file cấu hình `.env` thuần offline với khóa bảo mật cục bộ.
-4. Cài đặt toàn bộ thư viện (`pnpm install`) và build bản production (`pnpm build`).
-5. Khởi chạy Migration & nạp sẵn dự án mẫu **`Dự án Mẫu — Quản lý Công việc`** (14 công việc, đủ 8 chế độ xem & Giao diện).
-6. Tạo lối tắt **`RoyTable`** ngay trên màn hình Desktop.
+### Step 2: Run the automated installer
+Double-click **`Setup-RoyTable-FirstTime.bat`**. The installer automatically runs 6 steps:
+1. Checks / installs **Node.js 20+** and **pnpm**.
+2. Downloads and initializes **Portable PostgreSQL 16** under `data/postgres16` (no Docker or Windows service required).
+3. Generates an offline `.env` file with fresh local cryptographic secrets.
+4. Installs all dependencies (`pnpm install`) and builds the production bundles (`pnpm build`).
+5. Runs database migrations and seeds the sample base (**`Dự án Mẫu — Quản lý Công việc`**, 14 records across all 8 views and an Interface).
+6. Compiles **`RoyTable.exe`** automatically (if not present yet) and creates a **`RoyTable`** Desktop shortcut.
 
 ---
 
-## Hướng dẫn sử dụng hằng ngày
+## Daily Usage
 
-### Mở & dừng phần mềm
-- **Mở phần mềm:** Nhấp đúp **`RoyTable.exe`** (hoặc lối tắt trên Desktop). Hệ thống khởi động ngầm PostgreSQL, API (`:8080`) và Web (`:3000`), sau đó tự mở trình duyệt tại `http://localhost:3000` mà không hiện cửa sổ CMD.
-- **Dừng phần mềm:** Chạy **`Stop-RoyTable.bat`** để tắt sạch toàn bộ tiến trình.
+### Start & Stop
+- **Start:** Double-click **`RoyTable.exe`** (or the Desktop shortcut). It silently starts PostgreSQL, API (`:8080`), and Web (`:3000`), then opens `http://localhost:3000` with no visible console window.
+- **Stop:** Run **`Stop-RoyTable.bat`** to cleanly shut down all running processes.
 
-### Phím tắt nhanh
-| Phím tắt | Chức năng |
+### Keyboard Shortcuts
+| Shortcut | Action |
 | --- | --- |
-| `Ctrl + K` | Mở Bảng lệnh nhanh (tìm kiếm dự án, chuyển bảng, mở cài đặt) |
-| `Ctrl + F` | Tìm kiếm & tô sáng trực tiếp trong chế độ xem hiện tại |
-| `Ctrl + V` | Dán nhanh ảnh chụp màn hình trực tiếp vào ô Tệp đính kèm |
-| `Esc` | Đóng hộp thoại / popover / thanh tìm kiếm đang mở |
+| `Ctrl + K` | Open Command Palette (search bases, switch tables, open settings) |
+| `Ctrl + F` | Find & highlight directly inside the active view |
+| `Ctrl + V` | Paste a screenshot straight into an Attachment cell |
+| `Esc` | Close the active modal, popover, or find bar |
 
-### Cấu hình RoyAI & Máy chủ MCP (`/mcp`)
-1. Vào **`Tích hợp`** ở thanh bên trái của Không gian làm việc.
-2. **Antigravity CLI (`agy`):** Không cần API key — đăng nhập 1 lần bằng lệnh `agy login` trong terminal. RoyTable tự động tải toàn bộ danh sách mô hình live và cho phép chọn riêng **Mô hình** + **Mức độ suy luận**.
-3. **OpenAI / Anthropic Claude / Google Gemini / Ollama:** Nhập khóa API (hoặc địa chỉ Ollama nội bộ), nhấn **`Tải danh sách`** để lấy danh sách mô hình mới nhất, chọn **`Nhà cung cấp mặc định`** và nhấn **`Lưu`**.
-4. **Kết nối MCP (`/mcp`):** Chuyển sang tab **`Máy chủ MCP tích hợp (/mcp)`** để sao chép cấu hình JSON kết nối với Antigravity, Claude Desktop hoặc Cursor.
+### Configuring RoyAI & MCP (`/mcp`)
+1. Open **`Integrations`** from the left workspace sidebar.
+2. **Antigravity CLI (`agy`):** Zero API key needed — run `agy login` once in your terminal. RoyTable auto-fetches live models and splits them into **Model** and **Thinking Effort** selectors.
+3. **OpenAI / Anthropic Claude / Google Gemini / Ollama:** Enter your API key (or local Ollama URL), click **`Fetch models`** to load the latest list, check **`Default workspace provider`**, and click **`Save`**.
+4. **Connect MCP (`/mcp`):** Switch to the **`Built-in MCP Server (/mcp)`** tab to copy the JSON snippet for Antigravity, Claude Desktop, or Cursor.
 
-### Chuyển sang Nhiều máy / Đội nhóm & Sao lưu dữ liệu
-- Vào **`Cài đặt → Hệ thống & Lưu trữ`** để:
-  - Đổi giữa **`1 máy (Thuần Offline)`** và **`Nhiều máy / Đội nhóm`** (PostgreSQL LAN / Neon / Supabase + S3 / Cloudflare R2).
-  - Xem dung lượng đĩa theo từng thư mục (`PostgreSQL`, `Uploads`, `Backups`, `Logs`), nhấn **`Mở thư mục dữ liệu`**, hoặc chạy **`Dọn rác & Tối ưu ngay` (`VACUUM`)**.
-  - Sao lưu / khôi phục toàn bộ cơ sở dữ liệu & tệp đính kèm khi cần chuyển máy.
+### Switching to Multi-Machine / Cloud & Storage Maintenance
+- Open **`Settings → System & Storage`** to:
+  - Toggle between **`Single Machine (Pure Offline)`** and **`Multi-Machine / Team`** (LAN PostgreSQL / Neon / Supabase + S3 / Cloudflare R2).
+  - Inspect disk usage per folder (`PostgreSQL`, `Uploads`, `Backups`, `Logs`), click **`Open Data Folder`**, or run **`Cleanup & VACUUM`**.
+  - Back up or restore your database and attachments when migrating machines.
 
 ---
 
-## Dành cho lập trình viên (Development)
+## Development
 
-### Các lệnh thường dùng
+### Common Commands
 ```bash
-pnpm install       # Cài đặt dependencies cho toàn bộ monorepo
-pnpm dev           # Chạy chế độ phát triển (Web + API)
-pnpm lint          # Kiểm tra ESLint
-pnpm typecheck     # Kiểm tra TypeScript (Turborepo)
-pnpm build         # Build production cho tất cả packages & apps
+pnpm install       # Install dependencies across the monorepo
+pnpm dev           # Run Web + API in development mode
+pnpm lint          # Run ESLint
+pnpm typecheck     # Run TypeScript checks (Turborepo)
+pnpm build         # Build production bundles for all packages & apps
 ```
 
-### Cấu trúc thư mục
+### Monorepo Structure
 ```text
 roytable/
 ├── apps/
-│   ├── web/              # Frontend Nuxt 3 + Vue 3 + Pinia + HTML5 Grid Canvas
-│   └── api/              # Backend NestJS + PostgreSQL (Knex) + AI Gateway + /mcp
+│   ├── web/              # Nuxt 3 + Vue 3 + Pinia + HTML5 Grid Canvas
+│   └── api/              # NestJS + PostgreSQL (Knex) + AI Gateway + /mcp
 ├── packages/
-│   ├── shared/           # Kiểu dữ liệu, catalog 38 loại trường & AI providers
-│   ├── formula-engine/   # Bộ tính toán công thức, Lookup & Rollup
-│   ├── script-runtime/   # Môi trường chạy script tự động hóa
-│   └── sdk/              # SDK nội bộ cho RoyTable
-├── docs/screenshots/     # Ảnh minh họa giao diện công khai
-├── launcher/             # Mã nguồn trình mở trực tiếp RoyTable.exe
-└── scripts/              # Script khởi động, cài đặt lần đầu, sao lưu & tiện ích
+│   ├── shared/           # Shared types, 38 field definitions & AI provider catalog
+│   ├── formula-engine/   # Formula, Lookup & Rollup evaluator
+│   ├── script-runtime/   # Automation script runtime
+│   └── sdk/              # Internal RoyTable SDK
+├── docs/screenshots/     # Public showcase screenshots
+├── launcher/             # Source code for RoyTable.exe direct launcher
+└── scripts/              # Startup, first-time setup, backup & utility scripts
 ```
