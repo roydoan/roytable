@@ -217,14 +217,24 @@
             </div>
           </template>
 
-          <!-- Script Run -->
-          <div v-if="selectedNode.type === 'script.run'">
-            <label class="block text-[11.5px] font-medium opacity-75 mb-1">Inline JavaScript</label>
+          <!-- Script Run (with Airtable-Style Full-Screen Edit Script Modal) -->
+          <div v-if="selectedNode.type === 'script.run'" class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="text-[11.5px] font-medium opacity-75">{{ $t('automationsPro.scriptLabel') }}</label>
+              <a-button
+                size="small"
+                type="primary"
+                data-testid="wf-open-script-editor-btn"
+                @click="openScriptModal"
+              >
+                {{ $t('automationsPro.editCode') }}
+              </a-button>
+            </div>
             <a-textarea
               v-model:value="selectedNode.config.code"
-              :rows="5"
+              :rows="4"
               class="font-mono text-xs"
-              placeholder="output.text('Hello from workflow script!'); return { ok: true };"
+              placeholder="output.set('msg', 'Hello RoyTable'); console.log('Done');"
             />
           </div>
 
@@ -348,23 +358,37 @@
         class="w-[320px] shrink-0 border-r overflow-y-auto p-3 space-y-2"
         :style="{ backgroundColor: 'var(--nc-bg-elevated)', borderColor: 'var(--nc-grid-line)' }"
       >
-        <div class="flex items-center justify-between pb-1">
-          <span class="font-semibold">{{ $t('phase5.workflows.runHistory') }} ({{ runs.length }})</span>
+        <div class="flex items-center justify-between pb-1 gap-1.5">
+          <span class="font-semibold">{{ $t('phase5.workflows.runHistory') }} ({{ filteredRuns.length }})</span>
           <a-button size="small" @click="loadRuns">{{ $t('common.refresh') }}</a-button>
         </div>
 
-        <div v-if="runs.length === 0" class="opacity-60 py-8 text-center">
+        <!-- Run History Status Filter (All / Success / Failed) -->
+        <a-segmented
+          v-model:value="runStatusFilter"
+          size="small"
+          block
+          :options="[
+            { label: $t('automationsPro.filterAll'), value: 'all' },
+            { label: $t('automationsPro.filterSuccess'), value: 'success' },
+            { label: $t('automationsPro.filterFailed'), value: 'failed' },
+          ]"
+          data-testid="wf-run-status-filter"
+        />
+
+        <div v-if="filteredRuns.length === 0" class="opacity-60 py-8 text-center">
           {{ $t('common.empty') }}
         </div>
 
         <div
-          v-for="r in runs"
+          v-for="r in filteredRuns"
           :key="r.id"
           class="p-2.5 rounded-lg border cursor-pointer transition-colors"
           :style="{
             borderColor: selectedRun?.id === r.id ? '#166EE1' : 'var(--nc-border-subtle)',
             backgroundColor: selectedRun?.id === r.id ? 'rgba(22, 110, 225,0.06)' : 'transparent',
           }"
+          data-testid="wf-run-history-row"
           @click="selectRun(r.id)"
         >
           <div class="flex items-center justify-between">
@@ -459,6 +483,165 @@
         <a-button type="primary" @click="saveDraft">{{ $t('common.save') }}</a-button>
       </div>
     </div>
+
+    <!-- Airtable-Exact Full-Screen Edit Script Modal (3-Pane: Input Vars | JS Editor | Test Output) -->
+    <a-modal
+      v-model:open="scriptModalOpen"
+      :footer="null"
+      :closable="false"
+      width="min(1200px, 94vw)"
+      :body-style="{ padding: '0px' }"
+      centered
+    >
+      <div
+        class="flex flex-col h-[78vh] rounded-[8px] overflow-hidden border"
+        :style="{ backgroundColor: 'var(--nc-bg-elevated)', borderColor: 'var(--nc-border-subtle)' }"
+        data-testid="wf-script-editor-modal"
+      >
+        <!-- Header -->
+        <div
+          class="h-12 px-4 border-b flex items-center justify-between shrink-0"
+          :style="{ borderColor: 'var(--nc-border-subtle)' }"
+        >
+          <span class="text-[14px] font-semibold">{{ $t('automationsPro.editScriptTitle') }}</span>
+          <a-button type="primary" size="small" data-testid="wf-script-done-btn" @click="finishScriptEditing">
+            {{ $t('automationsPro.finishEditing') }}
+          </a-button>
+        </div>
+
+        <!-- 3-Pane Body -->
+        <div class="flex-1 min-h-0 flex overflow-hidden text-xs">
+          <!-- Left Pane: Input Variables -->
+          <div
+            class="w-[260px] shrink-0 border-r p-3.5 overflow-y-auto space-y-3"
+            :style="{ backgroundColor: 'var(--nc-bg-subtler)', borderColor: 'var(--nc-border-subtle)' }"
+          >
+            <div>
+              <div class="font-semibold text-[13px]">{{ $t('automationsPro.inputVarsTitle') }}</div>
+              <div class="text-[11px] opacity-65 mt-0.5">{{ $t('automationsPro.inputVarsHint') }}</div>
+            </div>
+
+            <div class="space-y-2">
+              <div
+                v-for="(iv, idx) in scriptInputVars"
+                :key="idx"
+                class="p-2 rounded-lg border space-y-1.5"
+                :style="{ borderColor: 'var(--nc-border-subtle)', backgroundColor: 'var(--nc-bg-elevated)' }"
+              >
+                <div class="flex items-center gap-1">
+                  <a-input v-model:value="iv.name" size="small" :placeholder="$t('automationsPro.varName')" />
+                  <button
+                    type="button"
+                    class="border-0 bg-transparent text-red-500 cursor-pointer px-1"
+                    @click="scriptInputVars.splice(idx, 1)"
+                  >
+                    ×
+                  </button>
+                </div>
+                <a-input v-model:value="iv.value" size="small" :placeholder="$t('automationsPro.varValue')" />
+              </div>
+            </div>
+
+            <a-button size="small" block @click="scriptInputVars.push({ name: '', value: '' })">
+              + {{ $t('automationsPro.addInputVar') }}
+            </a-button>
+          </div>
+
+          <!-- Center Pane: Line-Numbered JS Code Editor -->
+          <div class="flex-1 min-w-0 flex flex-col border-r" :style="{ borderColor: 'var(--nc-border-subtle)' }">
+            <div
+              class="h-9 px-3 border-b flex items-center justify-between text-[11px] opacity-75 shrink-0"
+              :style="{ backgroundColor: 'var(--nc-bg-muted)', borderColor: 'var(--nc-border-subtle)' }"
+            >
+              <span class="font-mono font-semibold">JavaScript (input.config(), output.set(key, val), console.log)</span>
+              <span>Timeout: 5000ms</span>
+            </div>
+            <div class="flex-1 min-h-0 flex overflow-hidden bg-[#1e1e2e] text-[#cdd6f4]">
+              <div class="w-10 py-3 pr-2 text-right font-mono text-[12px] leading-[1.6] select-none opacity-45 bg-black/20 overflow-hidden">
+                <div v-for="ln in scriptLineCount" :key="ln">{{ ln }}</div>
+              </div>
+              <textarea
+                v-model="scriptCodeDraft"
+                spellcheck="false"
+                class="flex-1 h-full p-3 bg-transparent text-[#cdd6f4] font-mono text-[12.5px] leading-[1.6] border-0 outline-none resize-none"
+                data-testid="wf-script-code-textarea"
+                placeholder="const cfg = input.config();&#10;console.log('Hello RoyTable!');&#10;output.set('msg', 'Hello RoyTable');"
+              />
+            </div>
+          </div>
+
+          <!-- Right Pane: Test & Console Output -->
+          <div class="w-[340px] shrink-0 flex flex-col overflow-hidden">
+            <div
+              class="h-10 px-3.5 border-b flex items-center justify-between gap-2 shrink-0"
+              :style="{ borderColor: 'var(--nc-border-subtle)' }"
+            >
+              <span class="font-semibold">{{ $t('automationsPro.testOutputTitle') }}</span>
+              <div class="flex items-center gap-2">
+                <span
+                  v-if="scriptTestStatus === 'ok'"
+                  class="text-[11px] font-semibold text-emerald-600"
+                  data-testid="wf-script-test-success"
+                >
+                  ✓ {{ $t('automationsPro.testRanSuccess') }}
+                </span>
+                <span
+                  v-else-if="scriptTestStatus === 'error'"
+                  class="text-[11px] font-semibold text-red-500"
+                >
+                  ✗ {{ $t('automationsPro.testFailed') }}
+                </span>
+                <a-button
+                  size="small"
+                  type="primary"
+                  :loading="testingScriptModal"
+                  data-testid="wf-script-test-btn"
+                  @click="runScriptTest"
+                >
+                  ▶ {{ $t('automationsPro.testBtn') }}
+                </a-button>
+              </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-3.5 space-y-3 font-mono text-[11.5px]">
+              <div v-if="!scriptTestOutput && !scriptTestError" class="opacity-55 text-center py-8 font-sans">
+                {{ $t('automationsPro.testPromptHint') }}
+              </div>
+
+              <div v-if="scriptTestError" class="p-2.5 rounded-lg bg-red-500/10 text-red-600 border border-red-500/20">
+                {{ scriptTestError }}
+              </div>
+
+              <template v-if="scriptTestOutput">
+                <div v-if="(scriptTestOutput.logs || []).length > 0" class="space-y-1">
+                  <div class="text-[10px] font-bold uppercase opacity-60">CONSOLE.LOG</div>
+                  <div
+                    v-for="(lg, idx) in scriptTestOutput.logs"
+                    :key="idx"
+                    class="px-2 py-1 rounded bg-black/5 break-words"
+                    data-testid="wf-script-console-line"
+                  >
+                    {{ lg.message }}
+                  </div>
+                </div>
+
+                <div v-if="scriptTestOutput.outputVars && Object.keys(scriptTestOutput.outputVars).length > 0" class="space-y-1">
+                  <div class="text-[10px] font-bold uppercase opacity-60">OUTPUT.SET</div>
+                  <pre
+                    class="p-2 rounded bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 m-0 overflow-x-auto"
+                    data-testid="wf-script-output-vars"
+                  >{{ JSON.stringify(scriptTestOutput.outputVars, null, 2) }}</pre>
+                </div>
+
+                <div class="text-[10.5px] opacity-60">
+                  {{ scriptTestOutput.durationMs ?? 0 }}ms
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+      </div>
+    </a-modal>
   </div>
 </template>
 
@@ -494,6 +677,79 @@ const emit = defineEmits<{
 
 const { t, te } = useI18n();
 const api = useApi();
+
+// Run History Status Filter
+const runStatusFilter = ref<'all' | 'success' | 'failed'>('all');
+const filteredRuns = computed(() => {
+  if (runStatusFilter.value === 'all') return runs.value;
+  if (runStatusFilter.value === 'success') {
+    return runs.value.filter((r) => r.status === 'succeeded');
+  }
+  return runs.value.filter((r) => r.status === 'failed');
+});
+
+// Airtable-style Edit Script Modal state
+const scriptModalOpen = ref(false);
+const scriptCodeDraft = ref('');
+const scriptInputVars = ref<Array<{ name: string; value: string }>>([]);
+const testingScriptModal = ref(false);
+const scriptTestStatus = ref<'idle' | 'ok' | 'error'>('idle');
+const scriptTestOutput = ref<any>(null);
+const scriptTestError = ref('');
+
+const scriptLineCount = computed(() =>
+  Math.max(12, String(scriptCodeDraft.value || '').split('\n').length),
+);
+
+function openScriptModal() {
+  if (!selectedNode.value) return;
+  scriptCodeDraft.value = String(selectedNode.value.config.code || '');
+  const rawInputs = selectedNode.value.config.inputs || {};
+  scriptInputVars.value = Object.entries(rawInputs).map(([name, value]) => ({
+    name,
+    value: String(value ?? ''),
+  }));
+  scriptTestStatus.value = 'idle';
+  scriptTestOutput.value = null;
+  scriptTestError.value = '';
+  scriptModalOpen.value = true;
+}
+
+function syncScriptDraftToNode() {
+  if (!selectedNode.value) return;
+  selectedNode.value.config.code = scriptCodeDraft.value;
+  const bag: Record<string, any> = {};
+  for (const iv of scriptInputVars.value) {
+    if (iv.name.trim()) bag[iv.name.trim()] = iv.value;
+  }
+  selectedNode.value.config.inputs = bag;
+}
+
+function finishScriptEditing() {
+  syncScriptDraftToNode();
+  scriptModalOpen.value = false;
+}
+
+async function runScriptTest() {
+  if (!selectedNode.value) return;
+  syncScriptDraftToNode();
+  testingScriptModal.value = true;
+  scriptTestStatus.value = 'idle';
+  scriptTestError.value = '';
+  try {
+    const res: any = await api.post(`/api/v1/workflows/${props.workflow.id}/test-step`, {
+      node: selectedNode.value,
+      sampleContext: { trigger: selectedNode.value.config.inputs || {} },
+    });
+    scriptTestOutput.value = res?.output || res;
+    scriptTestStatus.value = 'ok';
+  } catch (err: any) {
+    scriptTestError.value = err?.data?.message || err?.message || 'Script execution failed';
+    scriptTestStatus.value = 'error';
+  } finally {
+    testingScriptModal.value = false;
+  }
+}
 const baseStore = useBaseStore();
 
 const activeTab = ref<'editor' | 'logs' | 'settings'>('editor');

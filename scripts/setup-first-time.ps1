@@ -137,12 +137,24 @@ if (Test-Path $envPath) {
             $pwFile = Join-Path $ProjectRoot "data\postgres16\.initpw.tmp"
             Set-Content -Path $pwFile -Value $pgPassword -NoNewline -Encoding ASCII
             & $initDb -D $pgDataNative -U roytable -A scram-sha-256 --pwfile="$pwFile" -E UTF8 --locale=C
+            $initExit = $LASTEXITCODE
             Remove-Item $pwFile -Force -ErrorAction SilentlyContinue
+            if ($initExit -ne 0) {
+                throw "Khoi tao Portable PostgreSQL (initdb) that bai (exit code $initExit)."
+            }
             $pgLog = Join-Path $ProjectRoot "data\logs\postgres-native.log"
             New-Item -ItemType Directory -Path (Split-Path -Parent $pgLog) -Force | Out-Null
             & $portablePgCtl start -D $pgDataNative -l $pgLog -w
+            if ($LASTEXITCODE -ne 0) {
+                throw "Khong the khoi dong Portable PostgreSQL (pg_ctl start exit code $LASTEXITCODE)."
+            }
             $createDb = Join-Path $ProjectRoot "data\postgres16\pgsql\bin\createdb.exe"
-            & $createDb -h 127.0.0.1 -p 5432 -U roytable roytable_erp
+            $env:PGPASSWORD = $pgPassword
+            & $createDb -h 127.0.0.1 -p 5432 -U roytable roytable
+            $createDbExit = $LASTEXITCODE
+            if ($createDbExit -ne 0) {
+                throw "Tao co so du lieu 'roytable' that bai (createdb exit code $createDbExit)."
+            }
         }
 
         $envContent = @"
@@ -155,8 +167,8 @@ POSTGRES_HOST=127.0.0.1
 POSTGRES_PORT=5432
 POSTGRES_USER=roytable
 POSTGRES_PASSWORD=$pgPassword
-POSTGRES_DB=roytable_erp
-DATABASE_URL=postgresql://roytable:$pgPassword@127.0.0.1:5432/roytable_erp
+POSTGRES_DB=roytable
+DATABASE_URL=postgresql://roytable:$pgPassword@127.0.0.1:5432/roytable
 AUTO_MIGRATE=true
 
 REDIS_ENABLED=false
@@ -173,7 +185,7 @@ NUXT_PUBLIC_APP_NAME=RoyTable
 AUTH_MODE=local
 "@
         Set-Content -Path $envPath -Value $envContent -Encoding UTF8
-        Write-Host "      OK: Da tao tep .env offline." -ForegroundColor Green
+        Write-Host "      OK: Da tao tep .env offline va CSDL 'roytable'." -ForegroundColor Green
     }
 }
 
@@ -190,18 +202,74 @@ if ($IsSim) {
 }
 
 # ------------------------------------------------------------------
-# [5/6] Kiem tra / Build goi production
+# [5/6] Kiem tra / Build goi production & Chay DB Migration
 # ------------------------------------------------------------------
-Write-Host "[5/6] Kiem tra goi production (apps/api/dist & apps/web/.output)..." -ForegroundColor White
+Write-Host "[5/6] Kiem tra goi production (apps/api/dist & apps/web/.output) va DB migration..." -ForegroundColor White
 $apiBuilt = Test-Path (Join-Path $ProjectRoot "apps\api\dist\main.js")
 $webBuilt = Test-Path (Join-Path $ProjectRoot "apps\web\.output\server\index.mjs")
+$migScript = Join-Path $ProjectRoot "apps\api\dist\database\run-migrations.js"
 if ($IsSim) {
-    Write-Host "      OK (CheckOnly): API built = $apiBuilt | Web built = $webBuilt" -ForegroundColor Green
-} elseif (-not $apiBuilt -or -not $webBuilt) {
-    Write-Host "      Dang build production (pnpm build)..." -ForegroundColor Cyan
-    pnpm build
+    Write-Host "      OK (CheckOnly): API built = $apiBuilt | Web built = $webBuilt | Migration script = $(Test-Path $migScript)" -ForegroundColor Green
 } else {
-    Write-Host "      OK: Goi production da san sang." -ForegroundColor Green
+    if (-not $apiBuilt -or -not $webBuilt -or -not (Test-Path $migScript)) {
+        Write-Host "      Dang build production (pnpm build)..." -ForegroundColor Cyan
+        pnpm build
+        if ($LASTEXITCODE -ne 0) {
+            throw "Build production that bai (pnpm build exit code $LASTEXITCODE)."
+        }
+    } else {
+        Write-Host "      OK: Goi production da san sang." -ForegroundColor Green
+    }
+
+    # Load .env into current process environment so run-migrations.js connects to exact configured DB
+    if (Test-Path $envPath) {
+        Get-Content $envPath | ForEach-Object {
+            if ($_ -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$') {
+                $k = $Matches[1]
+                $v = $Matches[2].Trim().Trim('"').Trim("'")
+                [Environment]::SetEnvironmentVariable($k, $v, 'Process')
+            }
+        }
+        if ($env:POSTGRES_PASSWORD) {
+            $env:PGPASSWORD = $env:POSTGRES_PASSWORD
+        }
+    }
+
+    # Ensure Portable PostgreSQL is running before running migrations
+    $pgListening = @(Get-NetTCPConnection -LocalPort 5432 -State Listen -ErrorAction SilentlyContinue)
+    if ($pgListening.Count -eq 0 -and (Test-Path $portablePgCtl) -and (Test-Path (Join-Path $pgDataNative "PG_VERSION"))) {
+        $pgLog = Join-Path $ProjectRoot "data\logs\postgres-native.log"
+        New-Item -ItemType Directory -Path (Split-Path -Parent $pgLog) -Force | Out-Null
+        & $portablePgCtl start -D $pgDataNative -l $pgLog -w
+        if ($LASTEXITCODE -ne 0) {
+            throw "Khong the khoi dong Portable PostgreSQL truoc khi chay migration."
+        }
+    }
+
+    # Ensure target database exists before running migrations
+    $targetDb = if ($env:POSTGRES_DB) { $env:POSTGRES_DB } else { "roytable" }
+    $targetUser = if ($env:POSTGRES_USER) { $env:POSTGRES_USER } else { "roytable" }
+    $targetHost = if ($env:POSTGRES_HOST) { $env:POSTGRES_HOST } else { "127.0.0.1" }
+    $targetPort = if ($env:POSTGRES_PORT) { $env:POSTGRES_PORT } else { "5432" }
+    $psqlExe = Join-Path $ProjectRoot "data\postgres16\pgsql\bin\psql.exe"
+    $createDbExe = Join-Path $ProjectRoot "data\postgres16\pgsql\bin\createdb.exe"
+    if ((Test-Path $psqlExe) -and (Test-Path $createDbExe)) {
+        $dbExists = (& $psqlExe -h $targetHost -p $targetPort -U $targetUser -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$targetDb'" 2>$null)
+        if ($dbExists -ne "1") {
+            Write-Host "      Dang tao CSDL '$targetDb'..." -ForegroundColor Cyan
+            & $createDbExe -h $targetHost -p $targetPort -U $targetUser $targetDb
+            if ($LASTEXITCODE -ne 0) {
+                throw "Tao CSDL '$targetDb' that bai (createdb exit code $LASTEXITCODE)."
+            }
+        }
+    }
+
+    Write-Host "      Dang chay DB migration (run-migrations.js)..." -ForegroundColor Cyan
+    & node $migScript latest
+    if ($LASTEXITCODE -ne 0) {
+        throw "Chay DB migration that bai (exit code $LASTEXITCODE)."
+    }
+    Write-Host "      OK: DB migration hoan tat." -ForegroundColor Green
 }
 
 # ------------------------------------------------------------------

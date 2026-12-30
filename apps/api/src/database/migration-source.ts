@@ -8,6 +8,8 @@ import * as phase5WorkflowsScriptsWebhooks from './migrations/202612200006_phase
 import * as phase6DocsDashboardsAppsExtensions from './migrations/202612200007_phase6_docs_dashboards_apps_extensions';
 import * as phase7AiSyncMcp from './migrations/202612210008_phase7_ai_sync_mcp';
 import * as homeWorkspaceParity from './migrations/202612280010_home_workspace_parity';
+import * as viewFolderCollapsed from './migrations/202612290011_view_folder_collapsed';
+import * as dateDepHolidays from './migrations/202612300012_date_dep_holidays';
 
 export interface NamedMigration {
   name: string;
@@ -24,6 +26,8 @@ export const ALL_MIGRATIONS: NamedMigration[] = [
   { name: '202612200007_phase6_docs_dashboards_apps_extensions', migration: phase6DocsDashboardsAppsExtensions },
   { name: '202612210008_phase7_ai_sync_mcp', migration: phase7AiSyncMcp },
   { name: '202612280010_home_workspace_parity', migration: homeWorkspaceParity },
+  { name: '202612290011_view_folder_collapsed', migration: viewFolderCollapsed },
+  { name: '202612300012_date_dep_holidays', migration: dateDepHolidays },
 ];
 
 export class InlineMigrationSource implements Knex.MigrationSource<NamedMigration> {

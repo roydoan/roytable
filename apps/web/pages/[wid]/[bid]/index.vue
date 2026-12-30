@@ -30,10 +30,15 @@
             <Menu class="w-4 h-4" />
           </button>
 
-          <a-dropdown v-if="viewStore.activeView" trigger="click" placement="bottomLeft">
+          <a-dropdown
+            v-if="viewStore.activeView"
+            v-model:open="viewHeaderMenuOpen"
+            trigger="click"
+            placement="bottomLeft"
+          >
             <button
               type="button"
-              class="h-[32px] px-2.5 rounded-[6px] border-0 bg-transparent text-[14px] font-semibold inline-flex items-center gap-2 shrink-0 max-w-[240px] cursor-pointer hover:bg-[var(--nc-hover-bg)]"
+              class="nc-view-header-btn h-[32px] px-2.5 rounded-[6px] border-0 bg-transparent text-[14px] font-semibold inline-flex items-center gap-2 shrink-0 max-w-[280px] cursor-pointer hover:bg-[var(--nc-hover-bg)]"
               :style="{ color: 'var(--nc-text-primary)' }"
             >
               <component
@@ -42,36 +47,139 @@
                 :style="{ color: activeViewColor }"
               />
               <span class="truncate">{{ viewStore.activeView.title }}</span>
+              <a-tooltip
+                v-if="isActiveViewLocked"
+                :title="activeViewLockReason || $t('lockedView.lockedTooltipDefault')"
+                placement="bottom"
+              >
+                <Lock class="nc-header-lock-icon w-3.5 h-3.5 shrink-0 opacity-75 text-amber-600" />
+              </a-tooltip>
               <ChevronDown class="w-3.5 h-3.5 opacity-60 shrink-0" />
             </button>
             <template #overlay>
               <div
-                class="w-[220px] rounded-[8px] p-1.5 border space-y-0.5"
+                class="nc-view-header-dropdown w-[280px] rounded-[8px] p-1.5 border space-y-1"
                 :style="{
                   backgroundColor: 'var(--nc-bg-elevated)',
                   borderColor: 'var(--nc-border-subtle)',
                   boxShadow: 'var(--elevation-high)',
                 }"
               >
+                <!-- Lock Mode Section (Local-First: Standard view vs Locked view) -->
+                <div class="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide opacity-55">
+                  {{ $t('lockedView.viewModeHeading') }}
+                </div>
+
                 <button
-                  v-for="vw in baseStore.activeTable?.views || []"
-                  :key="vw.id"
                   type="button"
-                  class="w-full h-[34px] px-2.5 rounded-[6px] border-0 bg-transparent flex items-center gap-2 text-[13.5px] cursor-pointer hover:bg-[var(--nc-hover-bg)]"
-                  :style="{
-                    color: 'var(--nc-text-primary)',
-                    fontWeight: vw.id === viewStore.activeView?.id ? 600 : 400,
-                    backgroundColor: vw.id === viewStore.activeView?.id ? 'var(--nc-hover-bg)' : 'transparent',
-                  }"
-                  @click="baseStore.selectView(vw)"
+                  class="nc-view-mode-standard w-full px-2.5 py-2 rounded-[6px] border-0 bg-transparent text-left flex items-start justify-between gap-2 cursor-pointer hover:bg-[var(--nc-hover-bg)]"
+                  :style="{ color: 'var(--nc-text-primary)' }"
+                  @click="onSelectStandardViewMode"
                 >
-                  <component
-                    :is="viewIconFor(vw.type)"
-                    class="w-4 h-4 shrink-0"
-                    :style="{ color: viewColorFor(vw.type) }"
-                  />
-                  <span class="truncate">{{ vw.title }}</span>
+                  <span class="flex items-start gap-2 min-w-0">
+                    <Users class="w-4 h-4 mt-0.5 shrink-0 opacity-75" />
+                    <span class="min-w-0">
+                      <span class="block text-[13px] font-medium">{{ $t('lockedView.standardView') }}</span>
+                      <span class="block text-[11.5px] opacity-60">{{ $t('lockedView.standardViewDesc') }}</span>
+                    </span>
+                  </span>
+                  <Check v-if="!isActiveViewLocked" class="w-4 h-4 shrink-0 text-[#166EE1] mt-0.5" />
                 </button>
+
+                <button
+                  type="button"
+                  class="nc-view-mode-locked w-full px-2.5 py-2 rounded-[6px] border-0 bg-transparent text-left flex items-start justify-between gap-2 cursor-pointer hover:bg-[var(--nc-hover-bg)]"
+                  :style="{ color: 'var(--nc-text-primary)' }"
+                  @click="onSelectLockedViewMode"
+                >
+                  <span class="flex items-start gap-2 min-w-0">
+                    <Lock class="w-4 h-4 mt-0.5 shrink-0 opacity-75" />
+                    <span class="min-w-0">
+                      <span class="block text-[13px] font-medium">{{ $t('lockedView.lockedView') }}</span>
+                      <span class="block text-[11.5px] opacity-60">{{ $t('lockedView.lockedViewDesc') }}</span>
+                    </span>
+                  </span>
+                  <Check v-if="isActiveViewLocked" class="w-4 h-4 shrink-0 text-[#166EE1] mt-0.5" />
+                </button>
+
+                <!-- Active Lock Reason Banner + 1-Click Unlock -->
+                <div
+                  v-if="isActiveViewLocked"
+                  class="mx-1.5 my-1 p-2 rounded-[6px] text-[12px] space-y-1.5"
+                  style="background-color: rgba(245, 158, 11, 0.12); color: #92400e"
+                >
+                  <div v-if="activeViewLockReason" class="break-words">{{ activeViewLockReason }}</div>
+                  <button
+                    type="button"
+                    class="nc-unlock-view-btn w-full h-[28px] px-2 rounded-[5px] border-0 bg-[#166EE1] text-white text-[12px] font-medium flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90"
+                    @click="unlockActiveView"
+                  >
+                    <LockOpen class="w-3.5 h-3.5" />
+                    <span>{{ $t('lockedView.unlockAction') }}</span>
+                  </button>
+                </div>
+
+                <div class="my-1 border-t" :style="{ borderColor: 'var(--nc-border-subtle)' }" />
+
+                <!-- View Actions (Rename & Delete hidden while locked) -->
+                <button
+                  v-if="!isActiveViewLocked"
+                  type="button"
+                  class="nc-view-menu-rename w-full h-[32px] px-2.5 rounded-[6px] border-0 bg-transparent flex items-center gap-2 text-[13px] cursor-pointer hover:bg-[var(--nc-hover-bg)]"
+                  :style="{ color: 'var(--nc-text-primary)' }"
+                  @click="openRenameActiveView"
+                >
+                  <Pencil class="w-3.5 h-3.5 opacity-70" />
+                  <span>{{ $t('contextMenu.renameView') }}</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="nc-view-menu-duplicate w-full h-[32px] px-2.5 rounded-[6px] border-0 bg-transparent flex items-center gap-2 text-[13px] cursor-pointer hover:bg-[var(--nc-hover-bg)]"
+                  :style="{ color: 'var(--nc-text-primary)' }"
+                  @click="duplicateActiveView"
+                >
+                  <Copy class="w-3.5 h-3.5 opacity-70" />
+                  <span>{{ $t('contextMenu.duplicateView') }}</span>
+                </button>
+
+                <button
+                  v-if="!isActiveViewLocked && (baseStore.activeTable?.views?.length || 0) > 1"
+                  type="button"
+                  class="nc-view-menu-delete w-full h-[32px] px-2.5 rounded-[6px] border-0 bg-transparent flex items-center gap-2 text-[13px] text-red-500 cursor-pointer hover:bg-red-500/10"
+                  @click="deleteActiveView"
+                >
+                  <Trash2 class="w-3.5 h-3.5" />
+                  <span>{{ $t('contextMenu.deleteView') }}</span>
+                </button>
+
+                <div class="my-1 border-t" :style="{ borderColor: 'var(--nc-border-subtle)' }" />
+
+                <!-- Quick View Switcher -->
+                <div class="max-h-[180px] overflow-y-auto space-y-0.5">
+                  <button
+                    v-for="vw in baseStore.activeTable?.views || []"
+                    :key="vw.id"
+                    type="button"
+                    class="w-full h-[32px] px-2.5 rounded-[6px] border-0 bg-transparent flex items-center justify-between gap-2 text-[13px] cursor-pointer hover:bg-[var(--nc-hover-bg)]"
+                    :style="{
+                      color: 'var(--nc-text-primary)',
+                      fontWeight: vw.id === viewStore.activeView?.id ? 600 : 400,
+                      backgroundColor: vw.id === viewStore.activeView?.id ? 'var(--nc-hover-bg)' : 'transparent',
+                    }"
+                    @click="viewHeaderMenuOpen = false; baseStore.selectView(vw)"
+                  >
+                    <span class="flex items-center gap-2 min-w-0">
+                      <component
+                        :is="viewIconFor(vw.type)"
+                        class="w-3.5 h-3.5 shrink-0"
+                        :style="{ color: viewColorFor(vw.type) }"
+                      />
+                      <span class="truncate">{{ vw.title }}</span>
+                    </span>
+                    <Lock v-if="vw.lock_type === 'locked'" class="w-3 h-3 shrink-0 opacity-65" />
+                  </button>
+                </div>
               </div>
             </template>
           </a-dropdown>
@@ -87,6 +195,7 @@
             :fields="baseStore.activeTable.fields || []"
             @collapse-all-groups="gridViewportRef?.collapseAllGroups()"
             @expand-all-groups="gridViewportRef?.expandAllGroups()"
+            @request-unlock-view="unlockActiveView"
           />
 
           <span
@@ -183,7 +292,10 @@
           @bulk-edit-rows="openBulkEditModal"
           @export-selected-rows="handleExportSelectedRows"
           @group-add-record="handleGroupAddRecord"
+          @add-record="() => handleGroupAddRecord({ fieldTitle: '', value: null })"
+          @quick-add-row="handleQuickAddRow"
           @button-click="handleGridButtonClick"
+          @unlock-field="openFieldLockModal"
         />
 
         <!-- VIEW 2: Kanban View (vuedraggable stacks & cards) -->
@@ -192,10 +304,12 @@
           :fields="baseStore.activeTable.fields || []"
           :records="viewStore.records"
           :row-colors="viewStore.rowColors"
+          :view-meta="viewStore.activeView?.meta_json"
           @move-record="handleCellChange"
           @expand-record="openExpandedRecord"
           @create-record="openNewRecordModal"
           @record-context-menu="openSecondaryRecordContextMenu"
+          @save-meta="handleSaveViewMeta"
         />
 
         <!-- VIEW 3: Gallery View (5-level grouping + cover cards) -->
@@ -205,8 +319,10 @@
           :records="viewStore.records"
           :groups="viewStore.groupTree"
           :row-colors="viewStore.rowColors"
+          :view-meta="viewStore.activeView?.meta_json"
           @expand-record="openExpandedRecord"
           @record-context-menu="openSecondaryRecordContextMenu"
+          @save-meta="handleSaveViewMeta"
         />
 
         <!-- VIEW 4: Custom Vue DOM Calendar View (8 layouts, 3 weekend modes, 5 themes) -->
@@ -214,10 +330,13 @@
           v-else-if="effectiveViewType === 'calendar'"
           :fields="baseStore.activeTable.fields || []"
           :records="viewStore.records"
+          :row-colors="viewStore.rowColors"
+          :view-meta="viewStore.activeView?.meta_json"
           @reschedule="handleCellChange"
           @expand-record="openExpandedRecord"
           @create-record="openNewRecordModal"
           @record-context-menu="openSecondaryRecordContextMenu"
+          @save-meta="handleSaveViewMeta"
         />
 
         <!-- VIEW 5: Leaflet + OpenStreetMap Map View (40x40 clusters + GeoData) -->
@@ -229,26 +348,34 @@
           @create-record="quickInsertRecord"
         />
 
-        <!-- VIEW 6: Timeline View (Horizontal drag/resize + Resource Allocation / Utilization) -->
+        <!-- VIEW 6: Timeline View (Horizontal drag/resize + Swimlanes + Summarize + See tasks) -->
         <ViewsTimelineView
           v-else-if="effectiveViewType === 'timeline' && activeViewId"
           :view-id="activeViewId"
+          :table-id="baseStore.activeTable.id"
           :fields="baseStore.activeTable.fields || []"
           :records="viewStore.records"
+          :row-colors="viewStore.rowColors"
           :view-meta="viewStore.activeView?.meta_json"
           @reschedule="handleTimelineReschedule"
           @expand-record="openExpandedRecord"
+          @create-record="openNewRecordModal"
+          @delete-record="handleDeleteRecord"
           @save-meta="handleSaveViewMeta"
         />
 
-        <!-- VIEW 7: Gantt View (Task bars + SVG Dependency Connectors + Date Dependencies Auto-Cascade + Milestones) -->
+        <!-- VIEW 7: Gantt View (Task bars + SVG Dependency Connectors + Date Dependencies Auto-Cascade + Milestones + Critical Path) -->
         <ViewsGanttView
           v-else-if="effectiveViewType === 'gantt'"
           :table-id="baseStore.activeTable.id"
           :fields="baseStore.activeTable.fields || []"
           :records="viewStore.records"
+          :row-colors="viewStore.rowColors"
+          :view-meta="viewStore.activeView?.meta_json"
           @cascaded="onExpandedSaved"
           @expand-record="openExpandedRecord"
+          @delete-record="handleDeleteRecord"
+          @save-meta="handleSaveViewMeta"
         />
 
         <!-- VIEW 8: List View (Compact Hierarchical / Nested Record List with Inline Editing) -->
@@ -258,11 +385,13 @@
           :records="viewStore.records"
           :groups="viewStore.groupTree"
           :row-colors="viewStore.rowColors"
+          :view-meta="viewStore.activeView?.meta_json"
           @cell-change="handleCellChange"
           @expand-record="openExpandedRecord"
           @quick-create="quickInsertRecord"
           @create-record="openNewRecordModal"
           @record-context-menu="openSecondaryRecordContextMenu"
+          @save-meta="handleSaveViewMeta"
         />
 
         <!-- VIEW 9: Form View (Standard + Survey mode, multi-column, branding, validation, conditionals, schedule, prefill, email hook) -->
@@ -414,6 +543,103 @@
       @delete="handleDeleteRecord"
     />
 
+    <!-- Local Read-Only Field Lock Modal -->
+    <a-modal
+      v-model:open="fieldLockModalOpen"
+      :title="fieldLockTarget ? `${$t('fieldLock.modalTitle')} — ${fieldLockTarget.title}` : $t('fieldLock.modalTitle')"
+      :confirm-loading="savingFieldLock"
+      :ok-text="$t('common.save')"
+      :cancel-text="$t('common.cancel')"
+      centered
+      @ok="saveFieldLockModal"
+    >
+      <div class="space-y-3.5 py-2 text-xs">
+        <div
+          class="flex items-center justify-between p-3 rounded-lg border"
+          :style="{ borderColor: 'var(--nc-border-subtle)' }"
+        >
+          <div>
+            <div class="font-semibold text-[13px]">{{ $t('fieldLock.lockToggleLabel') }}</div>
+            <div class="opacity-65 text-[11.5px]">{{ $t('fieldLock.lockToggleHint') }}</div>
+          </div>
+          <a-switch v-model:checked="fieldLockDraft.locked" data-testid="grid-field-lock-switch" />
+        </div>
+        <div v-if="fieldLockDraft.locked" class="space-y-2.5 pl-1">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <a-checkbox v-model:checked="fieldLockDraft.allowForms" />
+            <span>{{ $t('fieldLock.allowForms') }}</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <a-checkbox v-model:checked="fieldLockDraft.allowAutomations" />
+            <span>{{ $t('fieldLock.allowAutomations') }}</span>
+          </label>
+        </div>
+      </div>
+    </a-modal>
+
+    <!-- Apply Template Picker Modal (from Grid Row Right-Click -> Apply template) -->
+    <a-modal
+      v-model:open="applyTemplateModalOpen"
+      :title="$t('templatesPro.applyPickerTitle')"
+      :footer="null"
+      width="440px"
+      centered
+    >
+      <div class="space-y-3 py-1 text-xs" data-testid="apply-template-picker-modal">
+        <p class="m-0 opacity-70">{{ $t('templatesPro.applyPickerHint') }}</p>
+
+        <div v-if="applyTemplateList.length === 0" class="py-6 text-center opacity-60">
+          {{ $t('templatesPro.emptyTitle') }}
+        </div>
+        <div v-else class="space-y-1.5 max-h-[280px] overflow-y-auto">
+          <div
+            v-for="tpl in applyTemplateList"
+            :key="tpl.id"
+            class="p-2.5 rounded-lg border flex items-center justify-between gap-2 hover:border-[#166ee1] transition-colors"
+            :style="{ borderColor: 'var(--nc-border-subtle)', backgroundColor: 'var(--nc-bg-subtler)' }"
+          >
+            <div class="min-w-0">
+              <div class="font-semibold text-[13px] truncate">{{ tpl.title }}</div>
+              <div v-if="tpl.description" class="text-[11px] opacity-65 truncate">{{ tpl.description }}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <a-button
+                size="small"
+                type="primary"
+                :loading="applyingTemplateId === tpl.id"
+                :data-testid="`apply-tpl-row-btn-${tpl.id}`"
+                @click="applyTemplateToTargetRow(tpl.id, false)"
+              >
+                {{ $t('templatesPro.applyToRow') }}
+              </a-button>
+              <a-button
+                size="small"
+                :loading="applyingTemplateId === tpl.id"
+                @click="applyTemplateToTargetRow(tpl.id, true)"
+              >
+                + {{ $t('templatesPro.newRowShort') }}
+              </a-button>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-2 border-t flex items-center justify-between" :style="{ borderColor: 'var(--nc-border-subtle)' }">
+          <button
+            type="button"
+            class="border-0 bg-transparent p-0 text-[12px] font-medium hover:underline cursor-pointer"
+            style="color: #166ee1"
+            @click="
+              applyTemplateModalOpen = false;
+              uiStore.openTableTools('templates');
+            "
+          >
+            {{ $t('templatesPro.manageTemplates') }}
+          </button>
+          <a-button size="small" @click="applyTemplateModalOpen = false">{{ $t('common.close') }}</a-button>
+        </div>
+      </div>
+    </a-modal>
+
     <!-- New Record Modal -->
     <a-modal
       v-model:open="newRecordModal"
@@ -530,6 +756,63 @@
       </div>
     </a-modal>
 
+    <!-- Lock This View Modal (Airtable-Exact) -->
+    <a-modal
+      v-model:open="lockViewModalOpen"
+      :title="$t('lockedView.modalTitle')"
+      :width="460"
+      :confirm-loading="lockingActiveView"
+      centered
+      :footer="null"
+    >
+      <div class="space-y-4 pt-2 pb-1 text-[13.5px]">
+        <p class="m-0 leading-relaxed opacity-80">
+          {{ $t('lockedView.modalDesc') }}
+        </p>
+        <div class="space-y-1.5">
+          <label class="block text-[12.5px] opacity-75">
+            {{ $t('lockedView.reasonLabel') }}
+          </label>
+          <a-textarea
+            v-model:value="lockViewReasonInput"
+            class="nc-lock-reason-textarea"
+            :rows="3"
+            :placeholder="$t('lockedView.reasonPlaceholder')"
+          />
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <a-button @click="lockViewModalOpen = false">
+            {{ $t('common.cancel') }}
+          </a-button>
+          <a-button
+            type="primary"
+            class="nc-confirm-lock-view-btn inline-flex items-center gap-1.5"
+            :loading="lockingActiveView"
+            @click="confirmLockActiveView"
+          >
+            <Lock class="w-3.5 h-3.5" />
+            <span>{{ $t('lockedView.lockButton') }}</span>
+          </a-button>
+        </div>
+      </div>
+    </a-modal>
+
+    <!-- Rename Active View Modal -->
+    <a-modal
+      v-model:open="renameActiveViewModalOpen"
+      :title="$t('contextMenu.renameView')"
+      :confirm-loading="renamingActiveView"
+      centered
+      @ok="confirmRenameActiveView"
+    >
+      <div class="py-2">
+        <a-input
+          v-model:value="renameActiveViewTitle"
+          @press-enter="confirmRenameActiveView"
+        />
+      </div>
+    </a-modal>
+
     <!-- Surfaces 1, 2, 3 & 6: Unified Airtable Context Menu -->
     <ShellContextMenu
       :open="ctxMenu.open"
@@ -549,6 +832,7 @@ import {
   ArrowRightToLine,
   ArrowUpZA,
   Calendar,
+  Check,
   CheckSquare,
   ChevronDown,
   ChevronRight,
@@ -568,6 +852,7 @@ import {
   Link2,
   ListTree,
   Lock,
+  LockOpen,
   MapPin,
   Maximize2,
   Menu,
@@ -579,6 +864,8 @@ import {
   Sparkles,
   Table2,
   Trash2,
+  Unlock,
+  Users,
 } from 'lucide-vue-next';
 import { UITypes, type FieldDto, type RecordDto } from '@nc/shared';
 import type { ContextMenuItem } from '~/components/shell/ContextMenu.vue';
@@ -603,6 +890,7 @@ const gridViewportRef = ref<{
   expandAllGroups: () => void;
   selectRecordsInGroup: (key: string) => void;
   focusLastRowFirstCell: () => void;
+  focusRowAtCol: (recordId: string | number, colIdx: number) => void;
   clearSelection: () => void;
 } | null>(null);
 
@@ -626,6 +914,127 @@ onMounted(() => {
     toolbarMounted.value = Boolean(document.getElementById('nc-view-toolbar-host'));
   });
 });
+
+// === Locked View & View Header Dropdown Handlers ===
+const viewHeaderMenuOpen = ref(false);
+const lockViewModalOpen = ref(false);
+const lockViewReasonInput = ref('');
+const lockingActiveView = ref(false);
+const renameActiveViewModalOpen = ref(false);
+const renameActiveViewTitle = ref('');
+const renamingActiveView = ref(false);
+
+const isActiveViewLocked = computed(() => viewStore.activeView?.lock_type === 'locked');
+const activeViewLockReason = computed(() =>
+  String((viewStore.activeView?.meta_json as any)?.lockReason || '').trim(),
+);
+
+async function onSelectStandardViewMode() {
+  viewHeaderMenuOpen.value = false;
+  if (!isActiveViewLocked.value) return;
+  await unlockActiveView();
+}
+
+function onSelectLockedViewMode() {
+  viewHeaderMenuOpen.value = false;
+  if (isActiveViewLocked.value) return;
+  lockViewReasonInput.value = activeViewLockReason.value;
+  lockViewModalOpen.value = true;
+}
+
+async function confirmLockActiveView() {
+  const vw = viewStore.activeView;
+  if (!vw) return;
+  lockingActiveView.value = true;
+  try {
+    await viewStore.updateView(vw.id, {
+      lock_type: 'locked',
+      meta_json: {
+        ...((vw.meta_json as any) || {}),
+        lockReason: lockViewReasonInput.value.trim(),
+      },
+    } as any);
+    await baseStore.loadBase(wid.value, bid.value);
+    await viewStore.loadViewConfig(vw.id);
+    lockViewModalOpen.value = false;
+    message.success(t('lockedView.lockedSuccess'));
+  } catch (err: any) {
+    message.error(err?.data?.message || 'Failed to lock view');
+  } finally {
+    lockingActiveView.value = false;
+  }
+}
+
+async function unlockActiveView() {
+  const vw = viewStore.activeView;
+  if (!vw) return;
+  viewHeaderMenuOpen.value = false;
+  try {
+    await viewStore.updateView(vw.id, {
+      lock_type: 'collaborative',
+      meta_json: {
+        ...((vw.meta_json as any) || {}),
+        lockReason: '',
+      },
+    } as any);
+    await baseStore.loadBase(wid.value, bid.value);
+    await viewStore.loadViewConfig(vw.id);
+    message.success(t('lockedView.unlockedSuccess'));
+  } catch (err: any) {
+    message.error(err?.data?.message || 'Failed to unlock view');
+  }
+}
+
+function openRenameActiveView() {
+  if (!viewStore.activeView || isActiveViewLocked.value) return;
+  viewHeaderMenuOpen.value = false;
+  renameActiveViewTitle.value = viewStore.activeView.title;
+  renameActiveViewModalOpen.value = true;
+}
+
+async function confirmRenameActiveView() {
+  const vw = viewStore.activeView;
+  if (!vw || !renameActiveViewTitle.value.trim()) return;
+  renamingActiveView.value = true;
+  try {
+    await viewStore.updateView(vw.id, { title: renameActiveViewTitle.value.trim() });
+    await baseStore.loadBase(wid.value, bid.value);
+    await viewStore.loadViewConfig(vw.id);
+    renameActiveViewModalOpen.value = false;
+  } catch (err: any) {
+    message.error(err?.data?.message || 'Failed to rename view');
+  } finally {
+    renamingActiveView.value = false;
+  }
+}
+
+async function duplicateActiveView() {
+  const vw = viewStore.activeView;
+  if (!vw) return;
+  viewHeaderMenuOpen.value = false;
+  try {
+    await baseStore.duplicateView(wid.value, bid.value, vw.id, `${vw.title} Copy`);
+    message.success(t('contextMenu.duplicateView'));
+  } catch (err: any) {
+    message.error(err?.data?.message || 'Failed to duplicate view');
+  }
+}
+
+function deleteActiveView() {
+  const vw = viewStore.activeView;
+  if (!vw || isActiveViewLocked.value) return;
+  viewHeaderMenuOpen.value = false;
+  Modal.confirm({
+    title: `${t('contextMenu.deleteView')} "${vw.title}"?`,
+    okText: t('common.delete'),
+    okButtonProps: { danger: true },
+    onOk: async () => {
+      await api.del(`/api/v1/views/${vw.id}`);
+      await baseStore.loadBase(wid.value, bid.value);
+      message.success(t('common.delete'));
+    },
+  });
+}
 
 function viewIconFor(type?: string) {
   switch (type) {
@@ -677,6 +1086,91 @@ const editFieldDescTarget = ref<FieldDto | null>(null);
 const editFieldDescText = ref('');
 const savingFieldDesc = ref(false);
 
+// Local Read-Only Field Lock Modal state
+const fieldLockModalOpen = ref(false);
+const fieldLockTarget = ref<FieldDto | null>(null);
+const savingFieldLock = ref(false);
+const fieldLockDraft = reactive({
+  locked: false,
+  allowForms: false,
+  allowAutomations: true,
+});
+
+function openFieldLockModal(field: FieldDto) {
+  fieldLockTarget.value = field;
+  const cur = field.options_json?.readOnlyLock || {};
+  fieldLockDraft.locked = Boolean(cur.locked);
+  fieldLockDraft.allowForms = Boolean(cur.allowForms);
+  fieldLockDraft.allowAutomations = cur.allowAutomations !== false;
+  fieldLockModalOpen.value = true;
+}
+
+async function saveFieldLockModal() {
+  if (!fieldLockTarget.value) return;
+  savingFieldLock.value = true;
+  try {
+    await baseStore.updateField(wid.value, bid.value, fieldLockTarget.value.id, {
+      options_json: {
+        ...(fieldLockTarget.value.options_json || {}),
+        readOnlyLock: {
+          locked: fieldLockDraft.locked,
+          allowForms: fieldLockDraft.allowForms,
+          allowAutomations: fieldLockDraft.allowAutomations,
+        },
+      },
+    });
+    fieldLockModalOpen.value = false;
+    message.success(
+      fieldLockDraft.locked ? t('fieldLock.lockedSuccess') : t('fieldLock.unlockedSuccess'),
+    );
+  } catch (err: any) {
+    message.error(err?.data?.message || 'Failed to update field lock');
+  } finally {
+    savingFieldLock.value = false;
+  }
+}
+
+// Grid Row Apply Template Picker Modal state
+const applyTemplateModalOpen = ref(false);
+const applyTemplateTargetRow = ref<RecordDto | null>(null);
+const applyTemplateList = ref<any[]>([]);
+const applyingTemplateId = ref<string | null>(null);
+
+async function openApplyTemplatePicker(record: RecordDto) {
+  applyTemplateTargetRow.value = record;
+  applyTemplateModalOpen.value = true;
+  if (!activeTableId.value) return;
+  try {
+    applyTemplateList.value =
+      (await api.get<any[]>(`/api/v1/tables/${activeTableId.value}/templates`)) || [];
+  } catch {
+    applyTemplateList.value = [];
+  }
+}
+
+async function applyTemplateToTargetRow(templateId: string, createNewRow: boolean) {
+  if (!activeTableId.value) return;
+  applyingTemplateId.value = templateId;
+  try {
+    const body =
+      !createNewRow && applyTemplateTargetRow.value
+        ? { rowId: applyTemplateTargetRow.value.id }
+        : {};
+    await api.post(`/api/v1/tables/${activeTableId.value}/templates/${templateId}/apply`, body);
+    if (activeViewId.value) {
+      await viewStore.fetchViewRecords(bid.value, activeTableId.value, activeViewId.value);
+    }
+    applyTemplateModalOpen.value = false;
+    message.success(
+      createNewRow ? t('templatesPro.appliedNewRowToast') : t('templatesPro.appliedToRowToast'),
+    );
+  } catch (err: any) {
+    message.error(err?.data?.message || 'Failed to apply template');
+  } finally {
+    applyingTemplateId.value = null;
+  }
+}
+
 const expandedRecordId = ref<string | null>(null);
 const expandedIndex = computed(() =>
   expandedRecordId.value
@@ -723,9 +1217,102 @@ async function onExpandedSaved() {
   }
 }
 
+const activeDateDepConfig = ref<any>(null);
+
+async function loadActiveDateDepConfig(tid?: string) {
+  if (!tid) {
+    activeDateDepConfig.value = null;
+    return;
+  }
+  try {
+    activeDateDepConfig.value = await api.request(`/api/v1/tables/${tid}/date-dependencies`);
+  } catch {
+    activeDateDepConfig.value = null;
+  }
+}
+
+watch(activeTableId, (tid) => {
+  loadActiveDateDepConfig(tid);
+}, { immediate: true });
+
+if (import.meta.client) {
+  const onDateDepsUpdated = (ev: Event) => {
+    const detail = (ev as CustomEvent)?.detail;
+    if (!detail?.tableId || detail.tableId === activeTableId.value) {
+      loadActiveDateDepConfig(activeTableId.value);
+    }
+  };
+  onMounted(() => window.addEventListener('nc-date-deps-updated', onDateDepsUpdated));
+  onBeforeUnmount(() => window.removeEventListener('nc-date-deps-updated', onDateDepsUpdated));
+}
+
 async function handleCellChange(rowId: string | number, fieldTitle: string, value: any) {
   if (!activeTableId.value) return;
   try {
+    const cfg = activeDateDepConfig.value;
+    const tblFields = baseStore.activeTable?.fields || [];
+    const startF = cfg?.start_date_field_id ? tblFields.find((f) => f.id === cfg.start_date_field_id) : null;
+    const endF = cfg?.end_date_field_id ? tblFields.find((f) => f.id === cfg.end_date_field_id) : null;
+    const isDateDepField =
+      Boolean(cfg?.is_enabled) &&
+      startF &&
+      endF &&
+      (fieldTitle === startF.title || fieldTitle === endF.title);
+
+    if (isDateDepField && startF && endF) {
+      const existingRec = viewStore.records.find((r) => String(r.id) === String(rowId));
+      const prevStart = existingRec?.[startF.title] || null;
+      const prevEnd = existingRec?.[endF.title] || null;
+      const nextStart = fieldTitle === startF.title ? value : (prevStart || value);
+      const nextEnd = fieldTitle === endF.title ? value : (prevEnd || value);
+
+      if (nextStart && nextEnd) {
+        const tableIdSnap = activeTableId.value;
+        const baseIdSnap = bid.value;
+        const viewIdSnap = activeViewId.value;
+        const res: any = await api.request(`/api/v1/tables/${tableIdSnap}/gantt/reschedule`, {
+          method: 'POST',
+          body: {
+            rowId,
+            startDate: String(nextStart),
+            endDate: String(nextEnd),
+            startDateField: startF.title,
+            endDateField: endF.title,
+            skipWeekends: Boolean(cfg.skip_weekends),
+          },
+        });
+        if (viewIdSnap) {
+          await viewStore.fetchViewRecords(baseIdSnap, tableIdSnap, viewIdSnap);
+        }
+        const shifts: any[] = Array.isArray(res?.shifts) ? res.shifts : [];
+        if (shifts.length > 0) {
+          const toastMsg = t('dateDeps.cascadedToast', { count: shifts.length });
+          historyStore.push(
+            {
+              kind: 'batch-date-cascade',
+              baseId: baseIdSnap,
+              tableId: tableIdSnap,
+              viewId: viewIdSnap,
+              changes: [
+                {
+                  rowId,
+                  oldPatch: { [startF.title]: prevStart, [endF.title]: prevEnd },
+                  newPatch: { [startF.title]: String(nextStart), [endF.title]: String(nextEnd) },
+                },
+                ...shifts.map((sh) => ({
+                  rowId: sh.rowId,
+                  oldPatch: { [startF.title]: sh.oldStart, [endF.title]: sh.oldEnd },
+                  newPatch: { [startF.title]: sh.newStart, [endF.title]: sh.newEnd },
+                })),
+              ],
+            },
+            toastMsg,
+          );
+        }
+        return;
+      }
+    }
+
     await baseStore.updateRecord(bid.value, activeTableId.value, rowId, { [fieldTitle]: value });
     if (activeViewId.value) {
       await viewStore.fetchViewRecords(bid.value, activeTableId.value, activeViewId.value);
@@ -770,12 +1357,63 @@ async function handleTimelineReschedule(
 ) {
   if (!activeTableId.value) return;
   try {
-    await baseStore.updateRecord(bid.value, activeTableId.value, rowId, {
+    const cfg = activeDateDepConfig.value;
+    const existingRec = viewStore.records.find((r) => String(r.id) === String(rowId));
+    const prevStart = existingRec?.[startField] || null;
+    const prevEnd = existingRec?.[endField] || null;
+    const tableIdSnap = activeTableId.value;
+    const baseIdSnap = bid.value;
+    const viewIdSnap = activeViewId.value;
+
+    if (cfg?.is_enabled) {
+      const res: any = await api.request(`/api/v1/tables/${tableIdSnap}/gantt/reschedule`, {
+        method: 'POST',
+        body: {
+          rowId,
+          startDate: startVal,
+          endDate: endVal,
+          startDateField: startField,
+          endDateField: endField,
+          skipWeekends: Boolean(cfg.skip_weekends),
+        },
+      });
+      if (viewIdSnap) {
+        await viewStore.fetchViewRecords(baseIdSnap, tableIdSnap, viewIdSnap);
+      }
+      const shifts: any[] = Array.isArray(res?.shifts) ? res.shifts : [];
+      if (shifts.length > 0) {
+        const toastMsg = t('dateDeps.cascadedToast', { count: shifts.length });
+        historyStore.push(
+          {
+            kind: 'batch-date-cascade',
+            baseId: baseIdSnap,
+            tableId: tableIdSnap,
+            viewId: viewIdSnap,
+            changes: [
+              {
+                rowId,
+                oldPatch: { [startField]: prevStart, [endField]: prevEnd },
+                newPatch: { [startField]: startVal, [endField]: endVal },
+              },
+              ...shifts.map((sh) => ({
+                rowId: sh.rowId,
+                oldPatch: { [startField]: sh.oldStart, [endField]: sh.oldEnd },
+                newPatch: { [startField]: sh.newStart, [endField]: sh.newEnd },
+              })),
+            ],
+          },
+          toastMsg,
+        );
+      }
+      return;
+    }
+
+    await baseStore.updateRecord(baseIdSnap, tableIdSnap, rowId, {
       [startField]: startVal,
       [endField]: endVal,
     });
-    if (activeViewId.value) {
-      await viewStore.fetchViewRecords(bid.value, activeTableId.value, activeViewId.value);
+    if (viewIdSnap) {
+      await viewStore.fetchViewRecords(baseIdSnap, tableIdSnap, viewIdSnap);
     }
   } catch (err: any) {
     message.error(err?.data?.message || err?.message || 'Reschedule failed');
@@ -785,7 +1423,19 @@ async function handleTimelineReschedule(
 async function handleSaveViewMeta(metaPatch: Record<string, any>) {
   if (!activeViewId.value) return;
   try {
-    await viewStore.updateView(activeViewId.value, { meta_json: metaPatch });
+    const mergedMeta = {
+      ...((viewStore.activeView?.meta_json as Record<string, any>) || {}),
+      ...metaPatch,
+    };
+    await viewStore.updateView(activeViewId.value, { meta_json: mergedMeta });
+    if (viewStore.activeView && viewStore.activeView.id === activeViewId.value) {
+      viewStore.activeView.meta_json = mergedMeta;
+    }
+    const tblViews = baseStore.activeTable?.views;
+    if (Array.isArray(tblViews)) {
+      const target = tblViews.find((v: any) => v.id === activeViewId.value);
+      if (target) target.meta_json = mergedMeta;
+    }
   } catch (err: any) {
     message.error(err?.data?.message || err?.message || 'Failed to save view configuration');
   }
@@ -850,6 +1500,46 @@ async function handleCreateRecord() {
     message.error(err?.data?.message || err?.message || 'Failed to create record');
   } finally {
     creatingRecord.value = false;
+  }
+}
+
+async function handleQuickAddRow(payload: {
+  colIdx: number;
+  afterRowIdx: number;
+  groupFieldTitle?: string;
+  groupValue?: any;
+}) {
+  if (!activeTableId.value) return;
+  const initPayload =
+    payload.groupFieldTitle &&
+    payload.groupValue !== null &&
+    payload.groupValue !== undefined &&
+    payload.groupValue !== ''
+      ? { [payload.groupFieldTitle]: payload.groupValue }
+      : {};
+  try {
+    const created = await baseStore.createRecord(bid.value, activeTableId.value, initPayload);
+    if (created?.id != null) {
+      historyStore.push({
+        kind: 'create-record',
+        baseId: bid.value,
+        tableId: activeTableId.value,
+        viewId: activeViewId.value,
+        rowId: created.id,
+      });
+    }
+    if (activeViewId.value) {
+      await viewStore.fetchViewRecords(bid.value, activeTableId.value, activeViewId.value);
+    }
+    nextTick(() => {
+      if (created?.id != null) {
+        gridViewportRef.value?.focusRowAtCol(created.id, payload.colIdx);
+      } else {
+        gridViewportRef.value?.focusLastRowFirstCell();
+      }
+    });
+  } catch (err: any) {
+    message.error(err?.data?.message || err?.message || 'Failed to create record');
   }
 }
 
@@ -1067,6 +1757,12 @@ function openColumnContextMenu(payload: {
       label: t('contextMenu.editField'),
       icon: Pencil,
       onClick: () => uiStore.openEditFieldPopover(field, anchorRect ?? null),
+    },
+    {
+      key: 'lock-field',
+      label: field.options_json?.readOnlyLock?.locked ? t('fieldLock.unlockField') : t('fieldLock.lockField'),
+      icon: field.options_json?.readOnlyLock?.locked ? Unlock : Lock,
+      onClick: () => openFieldLockModal(field),
     },
   ];
   if (isAiEligible) {
@@ -1297,6 +1993,12 @@ function openCellContextMenu(payload: {
       label: t('contextMenu.duplicateRecord'),
       icon: Copy,
       onClick: () => duplicateRecord(record),
+    },
+    {
+      key: 'apply-template',
+      label: t('templatesPro.applyTemplateMenu'),
+      icon: Sparkles,
+      onClick: () => openApplyTemplatePicker(record),
     },
     {
       key: 'expand-record',

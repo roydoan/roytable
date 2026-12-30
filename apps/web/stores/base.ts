@@ -420,6 +420,39 @@ export const useBaseStore = defineStore('base', () => {
     await loadBase(wid, bid);
   }
 
+  async function updateViewFolder(
+    wid: string,
+    bid: string,
+    folderId: string,
+    patch: { title?: string; order_index?: number; is_collapsed?: boolean },
+    reload = true,
+  ) {
+    const api = useApi();
+    const updated = await api.request<ViewFolderDto>(`/api/v1/view-folders/${folderId}`, {
+      method: 'PATCH',
+      body: patch,
+    });
+    // Optimistically sync local table viewFolders immediately
+    for (const tbl of tables.value) {
+      const idx = (tbl.viewFolders || []).findIndex((f) => f.id === folderId);
+      if (idx !== -1 && tbl.viewFolders) {
+        tbl.viewFolders[idx] = { ...tbl.viewFolders[idx], ...updated };
+      }
+    }
+    if (reload) await loadBase(wid, bid);
+    return updated;
+  }
+
+  async function moveViewToFolder(wid: string, bid: string, viewId: string, folderId: string | null) {
+    const api = useApi();
+    const updated = await api.request<ViewDto>(`/api/v1/views/${viewId}`, {
+      method: 'PATCH',
+      body: { folder_id: folderId },
+    });
+    await loadBase(wid, bid);
+    return updated;
+  }
+
   async function loadBookmarks(baseId: string) {
     const api = useApi();
     bookmarks.value = await api.request<BookmarkDto[]>(`/api/v1/bookmarks?baseId=${baseId}`);
@@ -509,7 +542,9 @@ export const useBaseStore = defineStore('base', () => {
     duplicateView,
     copyViewConfig,
     createViewFolder,
+    updateViewFolder,
     deleteViewFolder,
+    moveViewToFolder,
     loadBookmarks,
     toggleBookmark,
     deleteBookmark,

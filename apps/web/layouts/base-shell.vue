@@ -745,10 +745,10 @@
             >
               <div class="p-3 space-y-2.5 shrink-0">
                 <!-- + Create new... View Dropdown (38px tall, 14px) -->
-                <a-dropdown trigger="click">
+                <a-dropdown v-model:open="createViewDropdownOpen" trigger="click">
                   <button
                     type="button"
-                    class="w-full h-[38px] px-3 rounded-[6px] border-0 bg-transparent flex items-center gap-2.5 text-[14px] font-medium cursor-pointer hover:bg-[var(--nc-hover-bg)]"
+                    class="nc-sidebar-create-new-btn w-full h-[38px] px-3 rounded-[6px] border-0 bg-transparent flex items-center gap-2.5 text-[14px] font-medium cursor-pointer hover:bg-[var(--nc-hover-bg)]"
                     :style="{ color: 'var(--nc-text-primary)' }"
                   >
                     <Plus class="w-[17px] h-[17px] text-[#166EE1]" />
@@ -769,7 +769,7 @@
                         type="button"
                         class="w-full h-[36px] flex items-center gap-2.5 px-2.5 rounded-[6px] border-0 bg-transparent text-[13.5px] cursor-pointer hover:bg-[var(--nc-hover-bg)]"
                         :style="{ color: 'var(--nc-text-primary)' }"
-                        @click="openCreateView(vt.type)"
+                        @click="createViewDropdownOpen = false; openCreateView(vt.type)"
                       >
                         <component :is="vt.icon" class="w-[17px] h-[17px] shrink-0" :style="{ color: vt.color }" />
                         <span>{{ $t(vt.labelKey) }}</span>
@@ -777,12 +777,12 @@
                       <div class="my-1 border-t" :style="{ borderColor: 'var(--nc-border-subtle)' }" />
                       <button
                         type="button"
-                        class="w-full h-[36px] flex items-center gap-2.5 px-2.5 rounded-[6px] border-0 bg-transparent text-[13.5px] cursor-pointer hover:bg-[var(--nc-hover-bg)]"
+                        class="nc-create-section-menu-btn w-full h-[36px] flex items-center gap-2.5 px-2.5 rounded-[6px] border-0 bg-transparent text-[13.5px] cursor-pointer hover:bg-[var(--nc-hover-bg)]"
                         :style="{ color: 'var(--nc-text-primary)' }"
-                        @click="folderModalOpen = true"
+                        @click="triggerCreateInlineSection"
                       >
                         <Folder class="w-[17px] h-[17px] text-[#166EE1]" />
-                        <span>{{ $t('phase3.governance.newViewFolder') }}</span>
+                        <span>{{ $t('viewSections.createMenuLabel') }}</span>
                       </button>
                     </div>
                   </template>
@@ -811,6 +811,7 @@
               <div class="flex-1 overflow-y-auto px-2 pb-4">
                 <ShellTableViewsSidebarTree
                   v-if="baseStore.activeTable"
+                  ref="viewsSidebarTreeRef"
                   :wid="wid"
                   :bid="bid"
                   :table-id="baseStore.activeTable.id"
@@ -959,9 +960,8 @@
         <div>
           <label class="block font-medium mb-1">{{ $t('phase3.governance.viewLockType') }}</label>
           <a-select v-model:value="newViewLock" style="width: 100%">
-            <a-select-option value="collaborative">{{ $t('phase3.governance.collaborativeView') }}</a-select-option>
-            <a-select-option value="personal">{{ $t('phase3.governance.personalView') }}</a-select-option>
-            <a-select-option value="locked">{{ $t('phase3.governance.lockedView') }}</a-select-option>
+            <a-select-option value="collaborative">{{ $t('lockedView.standardView') }}</a-select-option>
+            <a-select-option value="locked">{{ $t('lockedView.lockedView') }}</a-select-option>
           </a-select>
         </div>
       </div>
@@ -1117,6 +1117,12 @@ function openTableTabContextMenu(e: MouseEvent, tblSec: SidebarSectionDto) {
       onClick: () => uiStore.openTableTools('field'),
     },
     {
+      key: 'date-dependencies',
+      label: t('dateDeps.configureMenu'),
+      icon: Link2,
+      onClick: () => uiStore.openTableTools('date-dependencies'),
+    },
+    {
       key: 'import-export',
       label: t('tools.importExport'),
       icon: Download,
@@ -1152,6 +1158,14 @@ function syncSidebarPct() {
   sidebarSizePct.value = Number(Math.min(26, Math.max(12, (244 / avail) * 100)).toFixed(2));
 }
 const viewSearchQuery = ref('');
+const createViewDropdownOpen = ref(false);
+const viewsSidebarTreeRef = ref<{ createInlineSection: () => Promise<void> } | null>(null);
+
+async function triggerCreateInlineSection() {
+  createViewDropdownOpen.value = false;
+  await nextTick();
+  await viewsSidebarTreeRef.value?.createInlineSection();
+}
 const createSectionModal = ref(false);
 const createSectionType = ref<SidebarEntityType>('table');
 const createSectionParent = ref<string | null>(null);

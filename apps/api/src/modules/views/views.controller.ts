@@ -105,10 +105,10 @@ export class ViewsController {
   }
 
   @Patch('view-folders/:id')
-  @ApiOperation({ summary: 'Rename or reorder a view folder' })
+  @ApiOperation({ summary: 'Rename, reorder, or collapse/expand a view folder (section)' })
   updateFolder(
     @Param('id') id: string,
-    @Body() body: { title?: string; order_index?: number },
+    @Body() body: { title?: string; order_index?: number; is_collapsed?: boolean },
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.viewsService.updateViewFolder(id, user.id, body);

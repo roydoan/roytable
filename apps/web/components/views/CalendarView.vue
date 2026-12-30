@@ -402,12 +402,14 @@
 </template>
 
 <script setup lang="ts">
-import { UITypes, type FieldDto, type RecordDto } from '@nc/shared';
+import { getSwatchTextColor, UITypes, type FieldDto, type RecordDto } from '@nc/shared';
 import { formatCellDisplay, resolveSelectOptionStyle } from '~/utils/cellFormat';
 
 const props = defineProps<{
   fields: FieldDto[];
   records: RecordDto[];
+  rowColors?: Record<string, string>;
+  viewMeta?: Record<string, any> | null;
 }>();
 
 const emit = defineEmits<{
@@ -415,6 +417,7 @@ const emit = defineEmits<{
   (e: 'expand-record', record: RecordDto): void;
   (e: 'create-record', defaults: Record<string, any>): void;
   (e: 'record-context-menu', record: RecordDto, event: MouseEvent): void;
+  (e: 'save-meta', metaPatch: Record<string, any>): void;
 }>();
 
 const { locale } = useI18n();
@@ -437,6 +440,45 @@ const weekendMode = ref<'show' | 'collapse' | 'hide'>('show');
 const eventTheme = ref<'bordered' | 'dot' | 'solid' | 'minimal' | 'pill'>('bordered');
 const dateFieldTitle = ref<string>('created_at');
 const recordsSidebarOpen = ref(true);
+
+let hydratingCalMeta = false;
+let saveCalTimer: ReturnType<typeof setTimeout> | null = null;
+
+watch(
+  () => props.viewMeta,
+  (m) => {
+    hydratingCalMeta = true;
+    if (m && typeof m === 'object') {
+      if (m.calLayoutMode) layoutMode.value = m.calLayoutMode;
+      if (m.calWeekendMode) weekendMode.value = m.calWeekendMode;
+      if (m.calEventTheme) eventTheme.value = m.calEventTheme;
+      if (typeof m.calDateFieldTitle === 'string' && m.calDateFieldTitle) {
+        dateFieldTitle.value = m.calDateFieldTitle;
+      }
+      if (typeof m.calRecordsSidebarOpen === 'boolean') {
+        recordsSidebarOpen.value = m.calRecordsSidebarOpen;
+      }
+    }
+    nextTick(() => {
+      hydratingCalMeta = false;
+    });
+  },
+  { immediate: true },
+);
+
+watch([layoutMode, weekendMode, eventTheme, dateFieldTitle, recordsSidebarOpen], () => {
+  if (hydratingCalMeta) return;
+  if (saveCalTimer) clearTimeout(saveCalTimer);
+  saveCalTimer = setTimeout(() => {
+    emit('save-meta', {
+      calLayoutMode: layoutMode.value,
+      calWeekendMode: weekendMode.value,
+      calEventTheme: eventTheme.value,
+      calDateFieldTitle: dateFieldTitle.value,
+      calRecordsSidebarOpen: recordsSidebarOpen.value,
+    });
+  }, 150);
+});
 const sidebarSearch = ref('');
 const quickPreviewRec = ref<RecordDto | null>(null);
 const quickPreviewPos = reactive({ x: 200, y: 200 });
@@ -664,6 +706,14 @@ const AT_CALENDAR_PILLS = [
 ];
 
 function eventCardStyle(ev: RecordDto) {
+  const customRowColor = props.rowColors?.[String(ev.id)];
+  if (customRowColor) {
+    return {
+      borderLeft: `4px solid ${customRowColor}`,
+      backgroundColor: customRowColor,
+      color: getSwatchTextColor(customRowColor),
+    };
+  }
   const idx = Math.abs(Number(ev.id) || String(ev.id).length) % AT_CALENDAR_PILLS.length;
   const sw = AT_CALENDAR_PILLS[idx];
   switch (eventTheme.value) {

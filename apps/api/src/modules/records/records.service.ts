@@ -8,6 +8,7 @@ import {
 import { ModuleRef } from '@nestjs/core';
 import type { Knex } from 'knex';
 import {
+  AIRTABLE_40_COLORS,
   generateShortId,
   UITypes,
   type FilterComparisonOp,
@@ -15,6 +16,7 @@ import {
   type RecordDto,
   type RevisionChangeItem,
   type RollupAggregate,
+  type ViewColorConfig,
 } from '@nc/shared';
 import { evaluateFormula, evaluateLookup, evaluateRollup } from '@nc/formula-engine';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
@@ -934,7 +936,8 @@ export class RecordsService {
       throw new ForbiddenException('Permission denied: you do not have access to this view');
     }
 
-    const [viewFields, filters, sorts, groups, colorRules, rlsPolicies] = await Promise.all([
+    const [view, viewFields, filters, sorts, groups, colorRules, rlsPolicies] = await Promise.all([
+      this.db.meta('views').where({ id: viewId }).first(),
       this.db.meta('view_fields').where({ view_id: viewId }).orderBy('order_index', 'asc'),
       this.db.meta('view_filters').where({ view_id: viewId }).orderBy('order_index', 'asc'),
       this.db.meta('view_sorts').where({ view_id: viewId }).orderBy('order_index', 'asc'),
@@ -1002,10 +1005,63 @@ export class RecordsService {
       });
     }
 
-    // Evaluate Row & Cell Color Rules
+    // Evaluate Row & Cell Color Rules (Airtable Pro/Team colorConfig takes precedence, falling back to legacy view_color_rules)
     const rowColors: Record<string, string> = {};
     const cellColors: Record<string, Record<string, string>> = {};
-    if (colorRules.length > 0) {
+    const colorConfig = (view?.meta_json as any)?.colorConfig as ViewColorConfig | undefined;
+
+    if (colorConfig && colorConfig.mode === 'selectField' && colorConfig.selectFieldId) {
+      const selField = fieldById.get(colorConfig.selectFieldId);
+      if (selField) {
+        const opts = Array.isArray(selField.options_json?.options)
+          ? selField.options_json.options
+          : [];
+        for (const row of hydrated) {
+          const rawVal = row[selField.title];
+          if (rawVal === null || rawVal === undefined || rawVal === '') continue;
+          const strVal = String(rawVal);
+          const optIdx = opts.findIndex((o: any) => String(o?.title ?? '') === strVal);
+          if (optIdx >= 0) {
+            const opt = opts[optIdx];
+            rowColors[String(row.id)] =
+              opt?.color || AIRTABLE_40_COLORS[optIdx % 10].bg;
+          }
+        }
+      }
+    } else if (colorConfig && colorConfig.mode === 'conditions') {
+      const rules = Array.isArray(colorConfig.rules) ? colorConfig.rules : [];
+      for (const row of hydrated) {
+        let matchedColor: string | null = null;
+        for (const rule of rules) {
+          if (!rule?.color) continue;
+          const clauses = Array.isArray(rule.conditions) ? rule.conditions : [];
+          if (clauses.length === 0) continue;
+          const conj = rule.conjunction === 'or' ? 'or' : 'and';
+          const evaluateClause = (cl: any) => {
+            const f = cl?.fieldId ? fieldById.get(cl.fieldId) : null;
+            if (!f) return false;
+            return this.evaluateSingleCondition(
+              row,
+              f.title,
+              (cl.op || 'eq') as FilterComparisonOp,
+              cl.value,
+              user,
+            );
+          };
+          const ok =
+            conj === 'or' ? clauses.some(evaluateClause) : clauses.every(evaluateClause);
+          if (ok) {
+            matchedColor = rule.color;
+            break; // First matching color rule wins (Airtable behavior)
+          }
+        }
+        if (matchedColor) {
+          rowColors[String(row.id)] = matchedColor;
+        } else if (colorConfig.defaultColor) {
+          rowColors[String(row.id)] = colorConfig.defaultColor;
+        }
+      }
+    } else if (colorRules.length > 0) {
       for (const row of hydrated) {
         for (const rule of colorRules) {
           const cond = rule.condition_json || {};
@@ -1207,17 +1263,26 @@ export class RecordsService {
     input: Record<string, any>,
     fields: any[],
     readOnlyFieldIds: Set<string>,
+    source: 'grid' | 'form' | 'automation' = 'grid',
   ): void {
-    if (readOnlyFieldIds.size === 0 || !input) return;
+    if (!input) return;
     for (const f of fields) {
-      if (!readOnlyFieldIds.has(f.id)) continue;
-      if (
+      const hasInput =
         Object.prototype.hasOwnProperty.call(input, f.title) ||
-        Object.prototype.hasOwnProperty.call(input, f.column_name)
-      ) {
+        Object.prototype.hasOwnProperty.call(input, f.column_name);
+      if (!hasInput) continue;
+
+      if (readOnlyFieldIds.has(f.id)) {
         throw new ForbiddenException(
           `Field "${f.title}" is read-only or hidden for your role/permissions`,
         );
+      }
+
+      const lock = f.options_json?.readOnlyLock;
+      if (lock?.locked === true) {
+        if (source === 'form' && lock.allowForms === true) continue;
+        if (source === 'automation' && lock.allowAutomations === true) continue;
+        throw new ForbiddenException(`Field "${f.title}" is locked for editing`);
       }
     }
   }

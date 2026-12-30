@@ -534,6 +534,8 @@ export class WorkflowsService implements OnModuleInit, OnModuleDestroy {
           output: {
             returnValue: result.returnValue,
             outputs: result.outputs,
+            outputVars: result.outputVars || {},
+            ...(result.outputVars || {}),
             logs: result.logs,
             durationMs: result.durationMs,
           },

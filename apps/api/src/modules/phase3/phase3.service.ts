@@ -248,13 +248,20 @@ export class Phase3Service {
       milestone_field_id: boolFields[0]?.id || null,
       dependency_type: 'FS',
       skip_weekends: false,
-      is_enabled: true,
+      holiday_dates: [],
+      is_enabled: false,
     };
   }
 
   async upsertDateDependencyConfig(tableId: string, userId: string, dto: Record<string, any>) {
     await this.authorizeTable(tableId, userId);
     const existing = await this.db.meta('table_date_dependencies').where({ table_id: tableId }).first();
+
+    const holidayDates = Array.isArray(dto.holiday_dates)
+      ? dto.holiday_dates.map((s: any) => String(s || '').trim()).filter((s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s))
+      : Array.isArray(existing?.holiday_dates)
+        ? existing.holiday_dates
+        : [];
 
     const payload = {
       start_date_field_id: dto.start_date_field_id ?? existing?.start_date_field_id ?? null,
@@ -264,6 +271,7 @@ export class Phase3Service {
       milestone_field_id: dto.milestone_field_id ?? existing?.milestone_field_id ?? null,
       dependency_type: dto.dependency_type || existing?.dependency_type || 'FS',
       skip_weekends: dto.skip_weekends ?? existing?.skip_weekends ?? false,
+      holiday_dates: JSON.stringify(holidayDates),
       is_enabled: dto.is_enabled ?? existing?.is_enabled ?? true,
       updated_at: new Date(),
     };
@@ -431,6 +439,7 @@ export class Phase3Service {
         newStartDate: normStart,
         newEndDate: normEnd,
         skipWeekends: dto.skipWeekends ?? Boolean(depConfig.skip_weekends),
+        holidayDates: Array.isArray(depConfig.holiday_dates) ? depConfig.holiday_dates : [],
         strictMode: Boolean(dto.strictMode),
       });
 
@@ -1096,7 +1105,33 @@ export class Phase3Service {
       .first();
     if (!tpl) throw new NotFoundException('Record template not found');
 
-    const payload = { ...(tpl.values_json || {}), ...(overrides || {}) };
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const resolvedTplValues: Record<string, any> = {};
+    for (const [k, v] of Object.entries(tpl.values_json || {})) {
+      resolvedTplValues[k] = v === '$TODAY' ? todayIso : v;
+    }
+
+    const { rowId, ...restOverrides } = overrides || {};
+    if (rowId !== undefined && rowId !== null && rowId !== '') {
+      // Apply template to an existing row: fill ONLY empty cells without overwriting non-empty values
+      const existing = await this.recordsService.getOne(table.base_id, tableId, rowId, userId);
+      const patch: Record<string, any> = {};
+      for (const [k, v] of Object.entries({ ...resolvedTplValues, ...restOverrides })) {
+        const cur = existing?.[k];
+        const isEmpty =
+          cur === null ||
+          cur === undefined ||
+          cur === '' ||
+          (Array.isArray(cur) && cur.length === 0);
+        if (isEmpty && v !== undefined && v !== null && v !== '') {
+          patch[k] = v;
+        }
+      }
+      if (Object.keys(patch).length === 0) return existing;
+      return this.recordsService.update(table.base_id, tableId, rowId, userId, patch);
+    }
+
+    const payload = { ...resolvedTplValues, ...restOverrides };
     return this.recordsService.create(table.base_id, tableId, userId, payload);
   }
 }

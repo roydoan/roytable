@@ -71,12 +71,24 @@
             <a-input v-model:value="formMeta.subheading" size="small" />
           </div>
           <div>
-            <label class="block opacity-70 mb-0.5">{{ $t('phase3.form.logoUrl') }}</label>
-            <a-input v-model:value="formMeta.logoUrl" size="small" placeholder="https://..." />
+            <div class="flex items-center justify-between mb-0.5">
+              <label class="opacity-70">{{ $t('phase3.form.logoUrl') }}</label>
+              <label class="text-[11px] font-medium text-[#166ee1] hover:underline cursor-pointer">
+                {{ $t('formsPro.uploadLocal') }}
+                <input type="file" accept="image/*" class="hidden" @change="(e) => uploadBrandingImage(e, 'logoUrl')" />
+              </label>
+            </div>
+            <a-input v-model:value="formMeta.logoUrl" size="small" placeholder="/uploads/... or https://..." />
           </div>
           <div>
-            <label class="block opacity-70 mb-0.5">{{ $t('phase3.form.bannerUrl') }}</label>
-            <a-input v-model:value="formMeta.bannerUrl" size="small" placeholder="https://..." />
+            <div class="flex items-center justify-between mb-0.5">
+              <label class="opacity-70">{{ $t('phase3.form.bannerUrl') }}</label>
+              <label class="text-[11px] font-medium text-[#166ee1] hover:underline cursor-pointer">
+                {{ $t('formsPro.uploadLocal') }}
+                <input type="file" accept="image/*" class="hidden" @change="(e) => uploadBrandingImage(e, 'bannerUrl')" />
+              </label>
+            </div>
+            <a-input v-model:value="formMeta.bannerUrl" size="small" placeholder="/uploads/... or https://..." />
           </div>
           <div class="flex items-center justify-between">
             <span class="opacity-70">{{ $t('phase3.form.bannerColor') }}</span>
@@ -98,6 +110,10 @@
             <label class="block opacity-70 mb-0.5">{{ $t('phase3.form.redirectUrl') }}</label>
             <a-input v-model:value="formMeta.redirectUrl" size="small" placeholder="https://example.com/thanks" />
           </div>
+          <div class="flex items-center justify-between pt-1">
+            <span class="opacity-80">{{ $t('formsPro.allowAnotherResponse') }}</span>
+            <a-switch v-model:checked="formMeta.allowAnotherResponse" size="small" />
+          </div>
         </div>
 
         <div class="border-t pt-3 space-y-2" :style="{ borderColor: 'var(--nc-border-subtle)' }">
@@ -117,23 +133,6 @@
             <div>
               <label class="block opacity-70 mb-0.5">{{ $t('phase3.form.closedMessage') }}</label>
               <a-input v-model:value="schedule.closedMessage" size="small" />
-            </div>
-          </template>
-        </div>
-
-        <div class="border-t pt-3 space-y-2" :style="{ borderColor: 'var(--nc-border-subtle)' }">
-          <div class="flex items-center justify-between">
-            <span class="font-semibold text-[12.5px]">{{ $t('phase3.form.emailHook') }}</span>
-            <a-switch v-model:checked="emailHook.enabled" size="small" />
-          </div>
-          <template v-if="emailHook.enabled">
-            <div>
-              <label class="block opacity-70 mb-0.5">{{ $t('phase3.form.recipientEmail') }}</label>
-              <a-input v-model:value="emailHook.toEmail" size="small" placeholder="ops@company.local" />
-            </div>
-            <div>
-              <label class="block opacity-70 mb-0.5">{{ $t('phase3.form.subjectTemplate') }}</label>
-              <a-input v-model:value="emailHook.subjectTemplate" size="small" placeholder="New submission: {{Title}}" />
             </div>
           </template>
         </div>
@@ -227,24 +226,37 @@
           </div>
         </div>
 
-        <!-- Conditional Field Visibility -->
-        <div class="border-t pt-2.5 space-y-2" :style="{ borderColor: 'var(--nc-border-subtle)' }">
-          <div class="flex items-center justify-between">
-            <span class="font-semibold">{{ $t('phase3.form.conditionalVisibility') }}</span>
-            <a-button size="small" @click="addConditionRule">+ Rule</a-button>
-          </div>
-          <div v-if="condRules.length > 0" class="space-y-1.5">
+        <!-- Conditional Field Visibility (Airtable-Exact Visibility Toggle + Rule Builder) -->
+        <div
+          class="border-t pt-2.5 space-y-2.5"
+          :style="{ borderColor: 'var(--nc-border-subtle)' }"
+          data-testid="form-field-visibility-section"
+        >
+          <div class="font-semibold">{{ $t('formsPro.visibilityTitle') }}</div>
+          <a-segmented
+            :value="condRules.length > 0 ? 'conditional' : 'always'"
+            size="small"
+            block
+            :options="[
+              { label: $t('formsPro.alwaysShow'), value: 'always' },
+              { label: $t('formsPro.onlyWhenCond'), value: 'conditional' },
+            ]"
+            data-testid="form-visibility-mode"
+            @change="(val: any) => onVisibilityModeChange(String(val))"
+          />
+
+          <div v-if="condRules.length > 0" class="space-y-2">
             <a-select v-model:value="condLogicalOp" size="small" style="width: 100%">
-              <a-select-option value="and">Show when ALL match (AND)</a-select-option>
-              <a-select-option value="or">Show when ANY matches (OR)</a-select-option>
+              <a-select-option value="and">{{ $t('formsPro.matchAll') }}</a-select-option>
+              <a-select-option value="or">{{ $t('formsPro.matchAny') }}</a-select-option>
             </a-select>
             <div
               v-for="(rule, i) in condRules"
               :key="i"
-              class="p-2 rounded border space-y-1"
-              :style="{ borderColor: 'var(--nc-border-subtle)' }"
+              class="p-2 rounded border space-y-1.5"
+              :style="{ borderColor: 'var(--nc-border-subtle)', backgroundColor: 'var(--nc-bg-subtler)' }"
             >
-              <a-select v-model:value="rule.fieldId" size="small" style="width: 100%">
+              <a-select v-model:value="rule.fieldId" size="small" style="width: 100%" data-testid="form-cond-field-select">
                 <a-select-option
                   v-for="f in fields.filter((x) => x.id !== selectedFieldId)"
                   :key="f.id"
@@ -254,24 +266,28 @@
                 </a-select-option>
               </a-select>
               <div class="flex gap-1">
-                <a-select v-model:value="rule.op" size="small" style="width: 110px">
-                  <a-select-option value="eq">=</a-select-option>
-                  <a-select-option value="neq">!=</a-select-option>
-                  <a-select-option value="contains">contains</a-select-option>
+                <a-select v-model:value="rule.op" size="small" style="width: 112px" data-testid="form-cond-op-select">
+                  <a-select-option value="eq">{{ $t('formsPro.opEq') }}</a-select-option>
+                  <a-select-option value="neq">{{ $t('formsPro.opNeq') }}</a-select-option>
+                  <a-select-option value="contains">{{ $t('formsPro.opContains') }}</a-select-option>
                   <a-select-option value="gt">&gt;</a-select-option>
                   <a-select-option value="lt">&lt;</a-select-option>
-                  <a-select-option value="isBlank">blank</a-select-option>
-                  <a-select-option value="isNotBlank">not blank</a-select-option>
+                  <a-select-option value="isBlank">{{ $t('formsPro.opBlank') }}</a-select-option>
+                  <a-select-option value="isNotBlank">{{ $t('formsPro.opNotBlank') }}</a-select-option>
                 </a-select>
                 <a-input
                   v-if="rule.op !== 'isBlank' && rule.op !== 'isNotBlank'"
                   v-model:value="rule.value"
                   size="small"
-                  placeholder="Value"
+                  :placeholder="$t('colorConfig.valuePlaceholder')"
+                  data-testid="form-cond-value-input"
                 />
                 <a-button size="small" danger type="text" @click="condRules.splice(i, 1)">×</a-button>
               </div>
             </div>
+            <a-button size="small" block @click="addConditionRule">
+              + {{ $t('colorConfig.addCondition') }}
+            </a-button>
           </div>
         </div>
 
@@ -408,6 +424,37 @@ function addConditionRule() {
   const other = props.fields.find((f) => f.id !== selectedFieldId.value);
   if (!other) return;
   condRules.value.push({ fieldId: other.id, op: 'eq', value: '' });
+}
+
+function onVisibilityModeChange(mode: string) {
+  if (mode === 'always') {
+    condRules.value = [];
+  } else if (condRules.value.length === 0) {
+    addConditionRule();
+  }
+}
+
+async function uploadBrandingImage(ev: Event, targetKey: 'logoUrl' | 'bannerUrl') {
+  const input = ev.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await api.request<any>('/api/v1/attachments/upload', {
+      method: 'POST',
+      body: fd,
+    });
+    const url = res?.url || res?.path || '';
+    if (url) {
+      formMeta[targetKey] = url;
+      message.success(t('formsPro.uploadSuccess'));
+    }
+  } catch (err: any) {
+    message.error(err?.data?.message || 'Upload failed');
+  } finally {
+    input.value = '';
+  }
 }
 
 async function saveFormMeta() {

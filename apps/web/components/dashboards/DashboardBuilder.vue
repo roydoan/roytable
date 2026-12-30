@@ -148,6 +148,83 @@
                     class="w-full h-full border-0 rounded-lg"
                   />
 
+                  <!-- Native Pivot Table Widget (Airtable Pro Parity: Row x Column + Row/Col/Grand Totals) -->
+                  <div
+                    v-else-if="widgetMap[item.i].type === 'pivot'"
+                    class="w-full h-full overflow-auto text-[12px]"
+                    data-testid="dashboard-pivot-table"
+                  >
+                    <table
+                      v-if="(widgetData[item.i] as any)?.pivot?.rowLabels?.length"
+                      class="w-full border-collapse text-left"
+                    >
+                      <thead>
+                        <tr class="border-b" :style="{ borderColor: 'var(--nc-border-subtle)', backgroundColor: 'var(--nc-bg-subtler)' }">
+                          <th class="py-1.5 px-2.5 font-semibold text-[11px] opacity-75">
+                            {{ (widgetData[item.i] as any).pivot.rowField || 'Row' }}
+                            <template v-if="(widgetData[item.i] as any).pivot.colField">
+                              / {{ (widgetData[item.i] as any).pivot.colField }}
+                            </template>
+                          </th>
+                          <th
+                            v-for="ck in (widgetData[item.i] as any).pivot.colLabels"
+                            :key="ck"
+                            class="py-1.5 px-2.5 font-semibold text-right text-[11px]"
+                          >
+                            {{ ck }}
+                          </th>
+                          <th class="py-1.5 px-2.5 font-bold text-right text-[11px]" :style="{ backgroundColor: 'var(--nc-bg-muted)' }">
+                            {{ $t('pivotPro.total') }}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr
+                          v-for="rk in (widgetData[item.i] as any).pivot.rowLabels"
+                          :key="rk"
+                          class="border-b hover:bg-black/[0.02]"
+                          :style="{ borderColor: 'var(--nc-border-subtle)' }"
+                        >
+                          <td class="py-1.5 px-2.5 font-medium">{{ rk }}</td>
+                          <td
+                            v-for="ck in (widgetData[item.i] as any).pivot.colLabels"
+                            :key="`${rk}-${ck}`"
+                            class="py-1.5 px-2.5 text-right tabular-nums"
+                          >
+                            {{ formatPivotNum((widgetData[item.i] as any).pivot.matrix[rk]?.[ck] ?? 0) }}
+                          </td>
+                          <td
+                            class="py-1.5 px-2.5 text-right font-semibold tabular-nums"
+                            :style="{ backgroundColor: 'var(--nc-bg-muted)' }"
+                          >
+                            {{ formatPivotNum((widgetData[item.i] as any).pivot.rowTotals[rk] ?? 0) }}
+                          </td>
+                        </tr>
+                      </tbody>
+                      <tfoot>
+                        <tr
+                          class="border-t-2 font-bold"
+                          :style="{ borderColor: 'var(--nc-border-default)', backgroundColor: 'var(--nc-bg-muted)' }"
+                        >
+                          <td class="py-1.5 px-2.5">{{ $t('pivotPro.total') }}</td>
+                          <td
+                            v-for="ck in (widgetData[item.i] as any).pivot.colLabels"
+                            :key="`tot-${ck}`"
+                            class="py-1.5 px-2.5 text-right tabular-nums"
+                          >
+                            {{ formatPivotNum((widgetData[item.i] as any).pivot.colTotals[ck] ?? 0) }}
+                          </td>
+                          <td class="py-1.5 px-2.5 text-right tabular-nums text-[#166ee1]" data-testid="pivot-grand-total">
+                            {{ formatPivotNum((widgetData[item.i] as any).pivot.grandTotal ?? 0) }}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                    <div v-else class="h-full flex items-center justify-center opacity-60 text-xs">
+                      {{ $t('pivotPro.emptyHint') }}
+                    </div>
+                  </div>
+
                   <!-- Apache ECharts (Bar, Line w/ Secondary Y-Axis, Pie, Donut, Scatter, Funnel) -->
                   <VChart
                     v-else
@@ -290,6 +367,65 @@
                     </a-select>
                   </div>
                 </template>
+              </template>
+
+              <!-- Pivot Table Config (Row Grouping, Column Grouping, Metric, Summary Field) -->
+              <template v-else-if="selectedWidget.type === 'pivot'">
+                <div>
+                  <label class="block opacity-70 mb-1">{{ $t('pivotPro.rowGrouping') }}</label>
+                  <a-select
+                    v-model:value="selectedWidget.data_config_json.rowField"
+                    size="small"
+                    style="width: 100%"
+                    @change="saveSelectedWidget"
+                  >
+                    <a-select-option v-for="f in selectedTableFields" :key="f.id" :value="f.title">
+                      {{ f.title }}
+                    </a-select-option>
+                  </a-select>
+                </div>
+                <div>
+                  <label class="block opacity-70 mb-1">{{ $t('pivotPro.colGrouping') }}</label>
+                  <a-select
+                    v-model:value="selectedWidget.data_config_json.colField"
+                    size="small"
+                    style="width: 100%"
+                    allow-clear
+                    @change="saveSelectedWidget"
+                  >
+                    <a-select-option v-for="f in selectedTableFields" :key="f.id" :value="f.title">
+                      {{ f.title }}
+                    </a-select-option>
+                  </a-select>
+                </div>
+                <div>
+                  <label class="block opacity-70 mb-1">{{ $t('pivotPro.summaryMetric') }}</label>
+                  <a-select
+                    v-model:value="selectedWidget.data_config_json.aggregation"
+                    size="small"
+                    style="width: 100%"
+                    @change="saveSelectedWidget"
+                  >
+                    <a-select-option value="count">{{ $t('timelinePro.fnCount') }}</a-select-option>
+                    <a-select-option value="sum">{{ $t('timelinePro.fnSum') }}</a-select-option>
+                    <a-select-option value="avg">{{ $t('timelinePro.fnAvg') }}</a-select-option>
+                    <a-select-option value="min">Min</a-select-option>
+                    <a-select-option value="max">Max</a-select-option>
+                  </a-select>
+                </div>
+                <div v-if="selectedWidget.data_config_json.aggregation && selectedWidget.data_config_json.aggregation !== 'count'">
+                  <label class="block opacity-70 mb-1">{{ $t('pivotPro.summaryField') }}</label>
+                  <a-select
+                    v-model:value="selectedWidget.data_config_json.summaryField"
+                    size="small"
+                    style="width: 100%"
+                    @change="saveSelectedWidget"
+                  >
+                    <a-select-option v-for="f in selectedTableFields" :key="f.id" :value="f.title">
+                      {{ f.title }}
+                    </a-select-option>
+                  </a-select>
+                </div>
               </template>
 
               <!-- Chart X & Y Axes -->
@@ -576,6 +712,11 @@ function cardStyle(w: DashboardWidgetDto) {
     color: 'var(--nc-text-primary)',
     borderColor: isSelected ? '#166EE1' : 'var(--nc-border-subtle)',
   };
+}
+
+function formatPivotNum(v: number) {
+  if (!Number.isFinite(v)) return '0';
+  return Number.isInteger(v) ? v.toLocaleString() : Number(v.toFixed(2)).toLocaleString();
 }
 
 function formatKpi(w: DashboardWidgetDto, raw: number | null | undefined): string {

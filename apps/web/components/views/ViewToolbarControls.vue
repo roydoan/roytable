@@ -1,7 +1,12 @@
 <template>
   <div class="flex items-center justify-end gap-1.5 nc-no-scrollbar min-w-0 flex-1">
     <!-- 1. Hide Fields Popover (340px wide, 36px rows, 16px field icons + Hide all / Show all) -->
-    <a-popover v-model:open="fieldsPopoverOpen" trigger="click" placement="bottomLeft">
+    <a-popover
+      :open="!isViewLocked && fieldsPopoverOpen"
+      trigger="click"
+      placement="bottomLeft"
+      @update:open="(v: boolean) => guardPopoverOpen(v, (val) => (fieldsPopoverOpen = val))"
+    >
       <template #content>
         <div class="w-[340px] space-y-3 p-1.5">
           <div class="flex items-center justify-between text-[13.5px] font-semibold">
@@ -91,14 +96,19 @@
           </div>
         </div>
       </template>
-      <button type="button" class="nc-toolbar-btn">
+      <button type="button" class="nc-toolbar-btn" :class="{ 'opacity-45': isViewLocked }">
         <Columns3 class="w-4 h-4" />
         <span>{{ $t('shell.toolbar.fields') }}</span>
       </button>
     </a-popover>
 
     <!-- 2. Filter Groups Popover (360px empty / 600px active + 36px inline ✨ AI bar) -->
-    <a-popover v-model:open="uiStore.filterPopoverOpen" trigger="click" placement="bottomLeft">
+    <a-popover
+      :open="!isViewLocked && uiStore.filterPopoverOpen"
+      trigger="click"
+      placement="bottomLeft"
+      @update:open="(v: boolean) => guardPopoverOpen(v, (val) => (uiStore.filterPopoverOpen = val))"
+    >
       <template #content>
         <div
           class="space-y-3 p-1.5"
@@ -222,6 +232,7 @@
       <button
         type="button"
         class="nc-toolbar-btn nc-filter-menu-btn"
+        :class="{ 'opacity-45': isViewLocked }"
         :style="
           enabledFilterCount > 0
             ? { backgroundColor: 'var(--at-green-light2)', color: '#1D1F25' }
@@ -235,7 +246,12 @@
     </a-popover>
 
     <!-- 3. Group By (480px wide) -->
-    <a-popover v-model:open="groupPopoverOpen" trigger="click" placement="bottomLeft">
+    <a-popover
+      :open="!isViewLocked && groupPopoverOpen"
+      trigger="click"
+      placement="bottomLeft"
+      @update:open="(v: boolean) => guardPopoverOpen(v, (val) => (groupPopoverOpen = val))"
+    >
       <template #content>
         <div class="w-[480px] max-w-[92vw] space-y-3 p-1.5">
           <div class="flex items-center justify-between gap-2">
@@ -297,6 +313,7 @@
       <button
         type="button"
         class="nc-toolbar-btn nc-group-by-menu-btn"
+        :class="{ 'opacity-45': isViewLocked }"
         :style="
           enabledGroupCount > 0
             ? { backgroundColor: 'var(--at-purple-light2)', color: '#1D1F25' }
@@ -310,7 +327,12 @@
     </a-popover>
 
     <!-- 4. Sort Popover (440px wide) -->
-    <a-popover v-model:open="sortPopoverOpen" trigger="click" placement="bottomLeft">
+    <a-popover
+      :open="!isViewLocked && sortPopoverOpen"
+      trigger="click"
+      placement="bottomLeft"
+      @update:open="(v: boolean) => guardPopoverOpen(v, (val) => (sortPopoverOpen = val))"
+    >
       <template #content>
         <div class="w-[440px] max-w-[92vw] space-y-3 p-1.5">
           <div class="flex items-center justify-between">
@@ -365,6 +387,7 @@
       <button
         type="button"
         class="nc-toolbar-btn nc-sort-menu-btn"
+        :class="{ 'opacity-45': isViewLocked }"
         :style="
           viewStore.sorts.length > 0
             ? { backgroundColor: 'var(--at-orange-light2)', color: '#1D1F25' }
@@ -377,61 +400,346 @@
       </button>
     </a-popover>
 
-    <!-- 5. Row & Cell Colouring Popover (420px wide) -->
-    <a-popover v-model:open="colorPopoverOpen" trigger="click" placement="bottomLeft">
+    <!-- 5. Airtable-Exact 2-Mode Conditional Record Coloring Popover (Select field / Conditions) -->
+    <a-popover
+      :open="!isViewLocked && colorPopoverOpen"
+      trigger="click"
+      placement="bottomLeft"
+      @update:open="(v: boolean) => guardPopoverOpen(v, (val) => (colorPopoverOpen = val))"
+    >
       <template #content>
-        <div class="w-[420px] max-w-[92vw] space-y-3 p-1.5">
-          <div class="text-[13.5px] font-semibold">{{ $t('shell.toolbar.colour') }}</div>
-          <div class="grid grid-cols-2 gap-1.5">
-            <a-select v-model:value="colorScope" size="small">
-              <a-select-option value="row">Row Colour</a-select-option>
-              <a-select-option value="cell">Cell Colour</a-select-option>
-            </a-select>
-            <a-select v-model:value="colorFieldId" size="small" placeholder="Condition Field">
-              <a-select-option v-for="f in fields" :key="f.id" :value="f.id">
-                {{ f.title }}
-              </a-select-option>
-            </a-select>
-          </div>
-          <div class="flex gap-1.5">
-            <a-input v-model:value="colorValue" size="small" placeholder="Equals value (e.g. Done)" />
-            <input v-model="colorHex" type="color" class="w-8 h-6 border-0 cursor-pointer shrink-0" />
-            <a-button size="small" type="primary" @click="addColor">+</a-button>
+        <div class="nc-color-popover p-1.5" :style="{ width: colorMode === 'conditions' ? '560px' : '360px', maxWidth: '92vw' }">
+          <!-- MODE 0: Root Choice (Select field vs Conditions) -->
+          <div v-if="colorMode === 'none'" class="space-y-1.5">
+            <button
+              type="button"
+              class="nc-color-mode-select-field w-full text-left px-3 py-2.5 rounded-[8px] border-0 bg-transparent cursor-pointer hover:bg-[var(--nc-hover-bg)] flex items-start gap-3 transition-colors"
+              @click="enterSelectFieldColorMode"
+            >
+              <CircleChevronDown class="w-4 h-4 mt-0.5 shrink-0 opacity-75" />
+              <div class="min-w-0">
+                <div class="text-[13.5px] font-semibold" :style="{ color: 'var(--nc-text-primary)' }">
+                  {{ $t('colorConfig.selectFieldTitle') }}
+                </div>
+                <div class="text-[12px] opacity-65">
+                  {{ $t('colorConfig.selectFieldSubtitle') }}
+                </div>
+              </div>
+            </button>
+            <button
+              type="button"
+              class="nc-color-mode-conditions w-full text-left px-3 py-2.5 rounded-[8px] border-0 bg-transparent cursor-pointer hover:bg-[var(--nc-hover-bg)] flex items-start gap-3 transition-colors"
+              @click="enterConditionsColorMode"
+            >
+              <ListFilter class="w-4 h-4 mt-0.5 shrink-0 opacity-75" />
+              <div class="min-w-0">
+                <div class="text-[13.5px] font-semibold" :style="{ color: 'var(--nc-text-primary)' }">
+                  {{ $t('colorConfig.conditionsTitle') }}
+                </div>
+                <div class="text-[12px] opacity-65">
+                  {{ $t('colorConfig.conditionsSubtitle') }}
+                </div>
+              </div>
+            </button>
           </div>
 
-          <div class="space-y-1 max-h-[160px] overflow-y-auto">
-            <div
-              v-for="rule in viewStore.colorRules"
-              :key="rule.id"
-              class="flex items-center justify-between px-2 py-1 rounded border text-xs"
-              :style="{ borderColor: 'var(--nc-border-subtle)' }"
+          <!-- MODE 1: Select Field -->
+          <div v-else-if="colorMode === 'selectField'" class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <button
+                  type="button"
+                  class="w-6 h-6 rounded border-0 bg-transparent hover:bg-[var(--nc-hover-bg)] flex items-center justify-center cursor-pointer"
+                  :title="$t('common.back')"
+                  @click="clearColorConfig"
+                >
+                  <ChevronLeft class="w-4 h-4" />
+                </button>
+                <span class="text-[13px] font-semibold truncate">{{ $t('colorConfig.selectFieldHeader') }}</span>
+              </div>
+              <button
+                type="button"
+                class="text-[12px] px-2 py-0.5 rounded border-0 bg-transparent text-red-500 hover:bg-red-500/10 cursor-pointer shrink-0"
+                @click="clearColorConfig"
+              >
+                {{ $t('colorConfig.clearColor') }}
+              </button>
+            </div>
+
+            <a-select
+              v-if="singleSelectFields.length > 0"
+              size="middle"
+              style="width: 100%"
+              :value="localColorConfig.selectFieldId || undefined"
+              :placeholder="$t('colorConfig.chooseSelectField')"
+              @change="(v: any) => onSelectFieldColorChange(String(v))"
             >
-              <span class="flex items-center gap-2 truncate">
-                <span class="w-3.5 h-3.5 rounded-full shrink-0" :style="{ backgroundColor: rule.color_hex }" />
-                <span>{{ rule.scope }}: {{ fieldName(rule.condition_json?.field_id) }} = {{ rule.condition_json?.value ?? (rule.condition_json as any)?.value_json }}</span>
-              </span>
-              <a-button size="small" danger type="text" @click="removeColor(rule.id)">×</a-button>
+              <a-select-option v-for="sf in singleSelectFields" :key="sf.id" :value="sf.id">
+                {{ sf.title }}
+              </a-select-option>
+            </a-select>
+            <div v-else class="text-xs opacity-65 py-2 text-center">
+              {{ $t('colorConfig.noSelectFields') }}
+            </div>
+
+            <!-- Preview of chosen SingleSelect option colors -->
+            <div v-if="selectedColorFieldOptions.length > 0" class="space-y-1.5 pt-1 max-h-[210px] overflow-y-auto">
+              <div
+                v-for="(opt, oIdx) in selectedColorFieldOptions"
+                :key="oIdx"
+                class="flex items-center justify-between px-2 py-1 rounded-[6px]"
+                :style="{ backgroundColor: 'var(--nc-bg-subtler)' }"
+              >
+                <span
+                  class="inline-flex items-center px-2.5 h-[22px] rounded-full text-[12px] font-medium"
+                  :style="{ backgroundColor: opt.bg, color: opt.fg }"
+                >
+                  {{ opt.title }}
+                </span>
+                <span class="w-3.5 h-3.5 rounded-sm border border-black/10" :style="{ backgroundColor: opt.bg }" />
+              </div>
+            </div>
+          </div>
+
+          <!-- MODE 2: Stacked Conditions Builder -->
+          <div v-else class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <button
+                  type="button"
+                  class="w-6 h-6 rounded border-0 bg-transparent hover:bg-[var(--nc-hover-bg)] flex items-center justify-center cursor-pointer"
+                  :title="$t('common.back')"
+                  @click="clearColorConfig"
+                >
+                  <ChevronLeft class="w-4 h-4" />
+                </button>
+                <span class="text-[12.5px] opacity-80 truncate">{{ $t('colorConfig.conditionsRuleHint') }}</span>
+              </div>
+              <button
+                type="button"
+                class="text-[12px] px-2 py-0.5 rounded border-0 bg-transparent text-red-500 hover:bg-red-500/10 cursor-pointer shrink-0"
+                @click="clearColorConfig"
+              >
+                {{ $t('colorConfig.clearColor') }}
+              </button>
+            </div>
+
+            <div class="space-y-2 max-h-[340px] overflow-y-auto pr-0.5">
+              <div
+                v-for="(rule, rIdx) in localColorConfig.rules || []"
+                :key="rule.id"
+                draggable="true"
+                class="nc-color-rule-card rounded-[8px] border p-2 space-y-2 transition-colors"
+                :style="{
+                  borderColor: dragOverColorRuleIdx === rIdx ? '#166EE1' : 'var(--nc-border-subtle)',
+                  backgroundColor: 'var(--nc-bg-subtler)',
+                }"
+                @dragstart="onColorRuleDragStart(rIdx)"
+                @dragover.prevent="dragOverColorRuleIdx = rIdx"
+                @dragleave="dragOverColorRuleIdx === rIdx && (dragOverColorRuleIdx = null)"
+                @drop.prevent="onColorRuleDrop(rIdx)"
+                @dragend="dragColorRuleIdx = null; dragOverColorRuleIdx = null"
+              >
+                <!-- Rule Header Row -->
+                <div class="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    class="w-6 h-6 rounded border-0 bg-transparent opacity-60 hover:opacity-100 hover:text-red-500 flex items-center justify-center cursor-pointer shrink-0"
+                    :title="$t('common.delete')"
+                    @click="removeConditionColorRule(rIdx)"
+                  >
+                    <Trash2 class="w-3.5 h-3.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    class="w-5 h-5 rounded border-0 bg-transparent opacity-65 hover:opacity-100 flex items-center justify-center cursor-pointer shrink-0"
+                    @click="toggleColorRuleExpanded(rule.id)"
+                  >
+                    <ChevronDown v-if="isColorRuleExpanded(rule.id)" class="w-3.5 h-3.5" />
+                    <ChevronRight v-else class="w-3.5 h-3.5" />
+                  </button>
+
+                  <!-- 40-Color Swatch Trigger -->
+                  <a-popover
+                    :open="activeSwatchRuleId === rule.id"
+                    trigger="click"
+                    placement="bottomLeft"
+                    @update:open="(v: boolean) => (activeSwatchRuleId = v ? rule.id : null)"
+                  >
+                    <template #content>
+                      <FieldsColorPicker36
+                        :model-value="rule.color"
+                        compact
+                        @select="(sw: any) => onPickRuleSwatch(rIdx, sw.bg)"
+                      />
+                    </template>
+                    <button
+                      type="button"
+                      class="nc-color-rule-swatch-trigger h-[24px] px-1.5 rounded-[5px] border border-black/15 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      :style="{ backgroundColor: rule.color, color: getSwatchTextColor(rule.color) }"
+                      :title="$t('colorConfig.selectColor')"
+                    >
+                      <ChevronDown class="w-3 h-3" />
+                    </button>
+                  </a-popover>
+
+                  <span
+                    class="flex-1 text-[12.5px] font-medium truncate cursor-pointer"
+                    @click="toggleColorRuleExpanded(rule.id)"
+                  >
+                    {{ summarizeColorRule(rule) }}
+                  </span>
+
+                  <button
+                    type="button"
+                    class="w-6 h-6 rounded border-0 bg-transparent opacity-60 hover:opacity-100 flex items-center justify-center cursor-pointer shrink-0"
+                    :title="$t('colorConfig.duplicateRule')"
+                    @click="duplicateConditionColorRule(rIdx)"
+                  >
+                    <Copy class="w-3.5 h-3.5" />
+                  </button>
+
+                  <span
+                    class="w-5 h-5 flex items-center justify-center opacity-50 hover:opacity-100 cursor-grab active:cursor-grabbing shrink-0"
+                    :title="$t('colorConfig.dragToReorder')"
+                  >
+                    <GripVertical class="w-3.5 h-3.5" />
+                  </span>
+                </div>
+
+                <!-- Expanded Condition Clauses -->
+                <div v-if="isColorRuleExpanded(rule.id)" class="space-y-1.5 pt-1 pl-1">
+                  <div
+                    v-for="(clause, cIdx) in rule.conditions"
+                    :key="cIdx"
+                    class="flex items-center gap-1.5 text-xs"
+                  >
+                    <span v-if="cIdx === 0" class="w-[54px] text-center opacity-70 text-[12px] shrink-0">
+                      {{ $t('colorConfig.whereLabel') }}
+                    </span>
+                    <a-select
+                      v-else
+                      size="small"
+                      style="width: 54px"
+                      :value="rule.conjunction || 'and'"
+                      @change="(v: any) => updateRuleConjunction(rIdx, v)"
+                    >
+                      <a-select-option value="and">{{ $t('colorConfig.andLabel') }}</a-select-option>
+                      <a-select-option value="or">{{ $t('colorConfig.orLabel') }}</a-select-option>
+                    </a-select>
+
+                    <a-select
+                      size="small"
+                      style="width: 132px"
+                      :value="clause.fieldId"
+                      @change="(v: any) => updateColorClause(rIdx, cIdx, { fieldId: String(v) })"
+                    >
+                      <a-select-option v-for="f in fields" :key="f.id" :value="f.id">
+                        {{ f.title }}
+                      </a-select-option>
+                    </a-select>
+
+                    <a-select
+                      size="small"
+                      style="width: 118px"
+                      :value="clause.op"
+                      @change="(v: any) => updateColorClause(rIdx, cIdx, { op: String(v) as any })"
+                    >
+                      <a-select-option
+                        v-for="op in filterOpsForField(clause.fieldId)"
+                        :key="op.value"
+                        :value="op.value"
+                      >
+                        {{ op.label }}
+                      </a-select-option>
+                    </a-select>
+
+                    <template v-if="!['isBlank', 'isNotBlank'].includes(clause.op)">
+                      <a-select
+                        v-if="optionsForSelectFieldId(clause.fieldId).length > 0"
+                        size="small"
+                        style="flex: 1; min-width: 110px"
+                        :value="clause.value ?? undefined"
+                        :placeholder="$t('colorConfig.valuePlaceholder')"
+                        @change="(v: any) => updateColorClause(rIdx, cIdx, { value: String(v) })"
+                      >
+                        <a-select-option
+                          v-for="opt in optionsForSelectFieldId(clause.fieldId)"
+                          :key="opt.title"
+                          :value="opt.title"
+                        >
+                          {{ opt.title }}
+                        </a-select-option>
+                      </a-select>
+                      <a-input
+                        v-else
+                        size="small"
+                        style="flex: 1; min-width: 110px"
+                        :value="clause.value ?? ''"
+                        :placeholder="$t('colorConfig.valuePlaceholder')"
+                        @change="(e: any) => updateColorClause(rIdx, cIdx, { value: e.target.value })"
+                      />
+                    </template>
+
+                    <button
+                      v-if="rule.conditions.length > 1"
+                      type="button"
+                      class="w-5 h-5 rounded border-0 bg-transparent opacity-60 hover:opacity-100 hover:text-red-500 flex items-center justify-center cursor-pointer shrink-0"
+                      @click="removeColorClause(rIdx, cIdx)"
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    class="text-[12px] font-medium px-1.5 py-0.5 rounded border-0 bg-transparent text-[#166EE1] hover:bg-blue-500/10 cursor-pointer"
+                    @click="addColorClause(rIdx)"
+                  >
+                    + {{ $t('colorConfig.addCondition') }}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="pt-1.5 border-t flex items-center justify-between" :style="{ borderColor: 'var(--nc-border-subtle)' }">
+              <button
+                type="button"
+                class="nc-add-color-rule-btn text-[12.5px] font-medium px-2 py-1 rounded-[6px] border-0 bg-transparent hover:bg-[var(--nc-hover-bg)] cursor-pointer inline-flex items-center gap-1"
+                :style="{ color: 'var(--nc-text-primary)' }"
+                @click="addConditionColorRule"
+              >
+                <Plus class="w-3.5 h-3.5" />
+                <span>{{ $t('colorConfig.addColor') }}</span>
+              </button>
             </div>
           </div>
         </div>
       </template>
       <button
         type="button"
-        class="nc-toolbar-btn"
+        class="nc-toolbar-btn nc-color-menu-btn"
+        :class="{ 'opacity-45': isViewLocked }"
         :style="
-          viewStore.colorRules.length > 0
-            ? { backgroundColor: 'var(--at-blue-light2)', color: '#1D1F25' }
+          isColorActive
+            ? { backgroundColor: '#FFEAB6', color: '#1D1F25' }
             : {}
         "
       >
         <Palette class="w-4 h-4" />
         <span>{{ $t('shell.toolbar.colour') }}</span>
-        <span v-if="viewStore.colorRules.length > 0" class="font-bold">{{ viewStore.colorRules.length }}</span>
+        <span v-if="activeColorRuleCount > 0" class="font-bold">{{ activeColorRuleCount }}</span>
       </button>
     </a-popover>
 
     <!-- 6. Record Height Popover (Short / Medium / Tall / Extra + Wrap headers toggle) -->
-    <a-popover v-model:open="rowHeightPopoverOpen" trigger="click" placement="bottomLeft">
+    <a-popover
+      :open="!isViewLocked && rowHeightPopoverOpen"
+      trigger="click"
+      placement="bottomLeft"
+      @update:open="(v: boolean) => guardPopoverOpen(v, (val) => (rowHeightPopoverOpen = val))"
+    >
       <template #content>
         <div class="w-[228px] p-1 space-y-1">
           <button
@@ -467,6 +775,7 @@
       <button
         type="button"
         class="nc-toolbar-btn nc-record-height-btn"
+        :class="{ 'opacity-45': isViewLocked }"
         :style="
           wrapHeadersEnabled
             ? { backgroundColor: 'var(--at-blue-light2)', color: '#1D1F25' }
@@ -494,33 +803,18 @@
       <Search class="w-4 h-4" />
     </button>
 
-    <!-- 8. View Lock Type Switcher (Collaborative / Locked / Personal) -->
-    <a-dropdown trigger="click">
-      <button
-        type="button"
-        class="nc-toolbar-btn"
-        :style="
-          viewStore.activeView?.lock_type === 'locked'
-            ? { backgroundColor: 'rgba(245, 158, 11, 0.16)', color: '#d97706' }
-            : viewStore.activeView?.lock_type === 'personal'
-              ? { backgroundColor: 'rgba(99, 102, 241, 0.16)', color: '#4f46e5' }
-              : {}
-        "
-        :title="$t('phase3.governance.viewLockType')"
-      >
-        <Lock v-if="viewStore.activeView?.lock_type === 'locked'" class="w-4 h-4" />
-        <User v-else-if="viewStore.activeView?.lock_type === 'personal'" class="w-4 h-4" />
-        <Users v-else class="w-4 h-4" />
-        <span class="hidden 2xl:inline">{{ $t(`grid.lockShort.${viewStore.activeView?.lock_type || 'collaborative'}`) }}</span>
-      </button>
-      <template #overlay>
-        <a-menu @click="onLockTypeSelect">
-          <a-menu-item key="collaborative">{{ $t('phase3.governance.collaborativeView') }}</a-menu-item>
-          <a-menu-item key="locked">{{ $t('phase3.governance.lockedView') }}</a-menu-item>
-          <a-menu-item key="personal">{{ $t('phase3.governance.personalView') }}</a-menu-item>
-        </a-menu>
-      </template>
-    </a-dropdown>
+    <!-- 8. Locked View Indicator / Unlock Trigger (Local-First: omits Personal View) -->
+    <button
+      v-if="isViewLocked"
+      type="button"
+      class="nc-toolbar-btn nc-locked-view-pill"
+      :style="{ backgroundColor: 'rgba(245, 158, 11, 0.16)', color: '#b45309' }"
+      :title="lockReason || $t('lockedView.lockedTooltipDefault')"
+      @click="$emit('request-unlock-view')"
+    >
+      <Lock class="w-3.5 h-3.5" />
+      <span class="hidden xl:inline">{{ $t('lockedView.lockedBadge') }}</span>
+    </button>
 
     <!-- 9. Bookmark View Toggle -->
     <button
@@ -593,19 +887,34 @@ import {
   ArrowUpDown,
   Bookmark,
   Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CircleChevronDown,
   Columns3,
+  Copy,
   Filter,
+  GripVertical,
   Layers,
+  ListFilter,
   Lock,
   MoreVertical,
   Palette,
+  Plus,
   Rows3,
   Search,
-  User,
-  Users,
+  Trash2,
 } from 'lucide-vue-next';
 import { message } from 'ant-design-vue';
-import { UITypes, type FieldDto } from '@nc/shared';
+import {
+  AIRTABLE_40_COLORS,
+  getSwatchTextColor,
+  UITypes,
+  type FieldDto,
+  type ViewColorConditionClause,
+  type ViewColorConditionRule,
+  type ViewColorConfig,
+} from '@nc/shared';
 import { iconForFieldType } from '~/utils/fieldIcons';
 
 const props = defineProps<{
@@ -615,9 +924,10 @@ const props = defineProps<{
   fields: FieldDto[];
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'collapse-all-groups'): void;
   (e: 'expand-all-groups'): void;
+  (e: 'request-unlock-view'): void;
 }>();
 
 const groupPopoverOpen = ref(false);
@@ -654,15 +964,15 @@ watch(
   (ev) => {
     if (!ev) return;
     if (ev.type === 'open-filter') {
-      uiStore.filterPopoverOpen = true;
+      guardPopoverOpen(true, (v) => (uiStore.filterPopoverOpen = v));
     } else if (ev.type === 'open-group') {
-      groupPopoverOpen.value = true;
+      guardPopoverOpen(true, (v) => (groupPopoverOpen.value = v));
     } else if (ev.type === 'open-sort') {
-      sortPopoverOpen.value = true;
+      guardPopoverOpen(true, (v) => (sortPopoverOpen.value = v));
     } else if (ev.type === 'open-color') {
-      colorPopoverOpen.value = true;
+      guardPopoverOpen(true, (v) => (colorPopoverOpen.value = v));
     } else if (ev.type === 'open-row-height') {
-      rowHeightPopoverOpen.value = true;
+      guardPopoverOpen(true, (v) => (rowHeightPopoverOpen.value = v));
     } else if (ev.type === 'focus-view-search') {
       uiStore.openFindInView();
     }
@@ -718,10 +1028,285 @@ const isBookmarked = computed(() =>
   baseStore.bookmarks.some((b) => b.entity_type === 'view' && b.entity_id === props.viewId),
 );
 
-const colorScope = ref<'row' | 'cell'>('row');
-const colorFieldId = ref('');
-const colorValue = ref('');
-const colorHex = ref('#d4f7e0');
+const isViewLocked = computed(() => viewStore.activeView?.lock_type === 'locked');
+const lockReason = computed(() =>
+  String((viewStore.activeView?.meta_json as any)?.lockReason || '').trim(),
+);
+
+function guardPopoverOpen(nextOpen: boolean, setter: (v: boolean) => void) {
+  if (nextOpen && isViewLocked.value) {
+    message.info(
+      lockReason.value
+        ? `${t('lockedView.lockedNotice')}: ${lockReason.value}`
+        : t('lockedView.lockedNotice'),
+    );
+    setter(false);
+    return;
+  }
+  setter(nextOpen);
+}
+
+// === Airtable-Exact 2-Mode Conditional Record Coloring ===
+const localColorConfig = ref<ViewColorConfig>({ mode: 'none', selectFieldId: null, rules: [] });
+const expandedColorRuleIds = ref<Record<string, boolean>>({});
+const activeSwatchRuleId = ref<string | null>(null);
+const dragColorRuleIdx = ref<number | null>(null);
+const dragOverColorRuleIdx = ref<number | null>(null);
+
+watch(
+  () => [viewStore.activeView?.id, (viewStore.activeView?.meta_json as any)?.colorConfig],
+  () => {
+    const raw = (viewStore.activeView?.meta_json as any)?.colorConfig as ViewColorConfig | undefined;
+    if (raw && (raw.mode === 'selectField' || raw.mode === 'conditions')) {
+      localColorConfig.value = {
+        mode: raw.mode,
+        selectFieldId: raw.selectFieldId ?? null,
+        rules: Array.isArray(raw.rules) ? JSON.parse(JSON.stringify(raw.rules)) : [],
+        defaultColor: raw.defaultColor ?? null,
+      };
+    } else {
+      localColorConfig.value = { mode: 'none', selectFieldId: null, rules: [] };
+    }
+  },
+  { immediate: true, deep: true },
+);
+
+const colorMode = computed(() => localColorConfig.value.mode || 'none');
+const isColorActive = computed(
+  () => colorMode.value !== 'none' || viewStore.colorRules.length > 0,
+);
+const activeColorRuleCount = computed(() => {
+  if (colorMode.value === 'conditions') return (localColorConfig.value.rules || []).length;
+  if (colorMode.value === 'selectField' && localColorConfig.value.selectFieldId) return 1;
+  return viewStore.colorRules.length;
+});
+
+const singleSelectFields = computed(() =>
+  props.fields.filter((f) => f.uidt === UITypes.SingleSelect),
+);
+
+const selectedColorFieldOptions = computed(() => {
+  const sf = singleSelectFields.value.find((f) => f.id === localColorConfig.value.selectFieldId);
+  const opts = Array.isArray(sf?.options_json?.options) ? sf!.options_json!.options : [];
+  return opts.map((o: any, idx: number) => {
+    const bg = o?.color || AIRTABLE_40_COLORS[idx % 10].bg;
+    return {
+      title: String(o?.title || ''),
+      bg,
+      fg: o?.textColor || getSwatchTextColor(bg),
+    };
+  });
+});
+
+function optionsForSelectFieldId(fieldId?: string): Array<{ title: string }> {
+  const f = props.fields.find((x) => x.id === fieldId);
+  if (!f || (f.uidt !== UITypes.SingleSelect && f.uidt !== UITypes.MultiSelect)) return [];
+  const opts = Array.isArray(f.options_json?.options) ? f.options_json.options : [];
+  return opts.map((o: any) => ({ title: String(o?.title || '') })).filter((o: any) => o.title);
+}
+
+let colorSaveTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function persistColorConfig(immediate = false) {
+  const run = async () => {
+    try {
+      const nextMeta = {
+        ...((viewStore.activeView?.meta_json as any) || {}),
+        colorConfig: JSON.parse(JSON.stringify(localColorConfig.value)),
+      };
+      await viewStore.updateView(props.viewId, { meta_json: nextMeta } as any);
+      await viewStore.fetchViewRecords(props.baseId, props.tableId, props.viewId);
+    } catch (err: any) {
+      message.error(err?.data?.message || err?.message || 'Failed to save color settings');
+    }
+  };
+  if (colorSaveTimer) clearTimeout(colorSaveTimer);
+  if (immediate) {
+    await run();
+  } else {
+    colorSaveTimer = setTimeout(run, 220);
+  }
+}
+
+async function enterSelectFieldColorMode() {
+  const defaultSf = singleSelectFields.value[0]?.id || null;
+  localColorConfig.value = {
+    mode: 'selectField',
+    selectFieldId: defaultSf,
+    rules: [],
+  };
+  await persistColorConfig(true);
+}
+
+async function onSelectFieldColorChange(fieldId: string) {
+  localColorConfig.value = {
+    mode: 'selectField',
+    selectFieldId: fieldId,
+    rules: [],
+  };
+  await persistColorConfig(true);
+}
+
+function makeDefaultColorRule(idx = 0): ViewColorConditionRule {
+  const defaultSwatches = ['#DC043B', '#048A0E', '#166EE1', '#FFBA05', '#7C37EF', '#D54401'];
+  const color = defaultSwatches[idx % defaultSwatches.length];
+  const firstField = singleSelectFields.value[0] || props.fields[0];
+  const firstOpts = firstField ? optionsForSelectFieldId(firstField.id) : [];
+  return {
+    id: `cr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    color,
+    conjunction: 'and',
+    conditions: [
+      {
+        fieldId: firstField?.id || '',
+        op: 'eq',
+        value: firstOpts[0]?.title ?? '',
+      },
+    ],
+  };
+}
+
+async function enterConditionsColorMode() {
+  const existingRules = localColorConfig.value.rules || [];
+  const nextRules = existingRules.length > 0 ? existingRules : [makeDefaultColorRule(0)];
+  localColorConfig.value = {
+    mode: 'conditions',
+    selectFieldId: null,
+    rules: nextRules,
+  };
+  expandedColorRuleIds.value[nextRules[0].id] = true;
+  await persistColorConfig(true);
+}
+
+async function clearColorConfig() {
+  localColorConfig.value = { mode: 'none', selectFieldId: null, rules: [] };
+  await persistColorConfig(true);
+}
+
+function isColorRuleExpanded(ruleId: string): boolean {
+  return expandedColorRuleIds.value[ruleId] !== false;
+}
+
+function toggleColorRuleExpanded(ruleId: string) {
+  expandedColorRuleIds.value[ruleId] = !isColorRuleExpanded(ruleId);
+}
+
+async function addConditionColorRule() {
+  const rules = [...(localColorConfig.value.rules || [])];
+  const created = makeDefaultColorRule(rules.length);
+  rules.push(created);
+  localColorConfig.value = { ...localColorConfig.value, mode: 'conditions', rules };
+  expandedColorRuleIds.value[created.id] = true;
+  await persistColorConfig(true);
+}
+
+async function removeConditionColorRule(rIdx: number) {
+  const rules = [...(localColorConfig.value.rules || [])];
+  rules.splice(rIdx, 1);
+  if (rules.length === 0) {
+    await clearColorConfig();
+    return;
+  }
+  localColorConfig.value = { ...localColorConfig.value, rules };
+  await persistColorConfig(true);
+}
+
+async function duplicateConditionColorRule(rIdx: number) {
+  const rules = [...(localColorConfig.value.rules || [])];
+  const src = rules[rIdx];
+  if (!src) return;
+  const copy: ViewColorConditionRule = {
+    ...JSON.parse(JSON.stringify(src)),
+    id: `cr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+  };
+  rules.splice(rIdx + 1, 0, copy);
+  localColorConfig.value = { ...localColorConfig.value, rules };
+  expandedColorRuleIds.value[copy.id] = true;
+  await persistColorConfig(true);
+}
+
+async function onPickRuleSwatch(rIdx: number, bgHex: string) {
+  const rules = [...(localColorConfig.value.rules || [])];
+  if (!rules[rIdx]) return;
+  rules[rIdx] = { ...rules[rIdx], color: bgHex };
+  localColorConfig.value = { ...localColorConfig.value, rules };
+  activeSwatchRuleId.value = null;
+  await persistColorConfig(true);
+}
+
+function onColorRuleDragStart(rIdx: number) {
+  dragColorRuleIdx.value = rIdx;
+}
+
+async function onColorRuleDrop(targetIdx: number) {
+  const fromIdx = dragColorRuleIdx.value;
+  dragColorRuleIdx.value = null;
+  dragOverColorRuleIdx.value = null;
+  if (fromIdx === null || fromIdx === targetIdx) return;
+  const rules = [...(localColorConfig.value.rules || [])];
+  const [moved] = rules.splice(fromIdx, 1);
+  rules.splice(targetIdx, 0, moved);
+  localColorConfig.value = { ...localColorConfig.value, rules };
+  await persistColorConfig(true);
+}
+
+async function updateRuleConjunction(rIdx: number, conj: 'and' | 'or') {
+  const rules = [...(localColorConfig.value.rules || [])];
+  if (!rules[rIdx]) return;
+  rules[rIdx] = { ...rules[rIdx], conjunction: conj };
+  localColorConfig.value = { ...localColorConfig.value, rules };
+  await persistColorConfig(true);
+}
+
+async function updateColorClause(
+  rIdx: number,
+  cIdx: number,
+  patch: Partial<ViewColorConditionClause>,
+) {
+  const rules = [...(localColorConfig.value.rules || [])];
+  const rule = rules[rIdx];
+  if (!rule || !rule.conditions[cIdx]) return;
+  const nextConds = [...rule.conditions];
+  nextConds[cIdx] = { ...nextConds[cIdx], ...patch };
+  rules[rIdx] = { ...rule, conditions: nextConds };
+  localColorConfig.value = { ...localColorConfig.value, rules };
+  await persistColorConfig(false);
+}
+
+async function addColorClause(rIdx: number) {
+  const rules = [...(localColorConfig.value.rules || [])];
+  const rule = rules[rIdx];
+  if (!rule) return;
+  const f = props.fields[0];
+  rules[rIdx] = {
+    ...rule,
+    conditions: [...rule.conditions, { fieldId: f?.id || '', op: 'eq', value: '' }],
+  };
+  localColorConfig.value = { ...localColorConfig.value, rules };
+  await persistColorConfig(true);
+}
+
+async function removeColorClause(rIdx: number, cIdx: number) {
+  const rules = [...(localColorConfig.value.rules || [])];
+  const rule = rules[rIdx];
+  if (!rule || rule.conditions.length <= 1) return;
+  const nextConds = [...rule.conditions];
+  nextConds.splice(cIdx, 1);
+  rules[rIdx] = { ...rule, conditions: nextConds };
+  localColorConfig.value = { ...localColorConfig.value, rules };
+  await persistColorConfig(true);
+}
+
+function summarizeColorRule(rule: ViewColorConditionRule): string {
+  const first = rule.conditions?.[0];
+  if (!first || !first.fieldId) return t('colorConfig.defineCondition');
+  const fName = fieldName(first.fieldId);
+  const opLabel = filterOpsForField(first.fieldId).find((o) => o.value === first.op)?.label || first.op;
+  const valPart = ['isBlank', 'isNotBlank'].includes(first.op) ? '' : ` ${first.value ?? ''}`;
+  const extra = rule.conditions.length > 1 ? ` (+${rule.conditions.length - 1})` : '';
+  return `${t('colorConfig.whereLabel')} ${fName} ${opLabel}${valPart}${extra}`;
+}
+
 const aiFilterPrompt = ref('');
 const runningAiFilter = ref(false);
 
@@ -1024,22 +1609,6 @@ async function removeSrt(id: string) {
   await viewStore.deleteSort(props.baseId, props.tableId, props.viewId, id);
 }
 
-async function addColor() {
-  const fid = colorFieldId.value || props.fields[0]?.id;
-  if (!fid) return;
-  await viewStore.addColorRule(props.baseId, props.tableId, props.viewId, {
-    scope: colorScope.value,
-    target_field_id: colorScope.value === 'cell' ? fid : null,
-    color_hex: colorHex.value,
-    condition_json: { field_id: fid, comparison_op: 'eq', value: colorValue.value },
-  });
-  colorValue.value = '';
-}
-
-async function removeColor(id: string) {
-  await viewStore.deleteColorRule(props.baseId, props.tableId, props.viewId, id);
-}
-
 async function onHeightSelect(info: { key: string | number }) {
   try {
     await viewStore.updateView(props.viewId, { row_height: String(info.key) as any });
@@ -1063,18 +1632,6 @@ async function toggleAutoSort(val: boolean) {
     await viewStore.updateView(props.viewId, { meta_json: nextMeta } as any);
   } catch (err: any) {
     message.error(err?.data?.message || err?.message || 'Failed to update auto-sort setting');
-  }
-}
-
-async function onLockTypeSelect(info: { key: string | number }) {
-  const nextLock = String(info.key) as 'collaborative' | 'locked' | 'personal';
-  try {
-    await viewStore.updateView(props.viewId, { lock_type: nextLock });
-    const wid = String(route.params.wid || '');
-    if (wid) await baseStore.loadBase(wid, props.baseId);
-    message.success(`View mode set to ${nextLock}`);
-  } catch (err: any) {
-    message.error(err?.data?.message || err?.message || 'Failed to update lock mode');
   }
 }
 

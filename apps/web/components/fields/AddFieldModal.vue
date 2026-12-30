@@ -57,7 +57,7 @@
           </div>
 
           <!-- Scrollable Picker Body -->
-          <div class="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-3">
+          <div ref="pickerBodyRef" class="flex-1 min-h-0 overflow-y-auto px-2.5 pt-3 pb-2.5 space-y-3">
             <!-- Section 1: RoyAI Field Agents (2-column compact grid) -->
             <div v-if="filteredAgents.length > 0" class="space-y-1.5">
               <div
@@ -93,9 +93,9 @@
             />
 
             <!-- Section 2: Standard Fields (All 38 field types with 16px left icons, 0 raw uidt strings) -->
-            <div class="space-y-0.5">
+            <div class="space-y-0.5 pt-0.5">
               <div
-                class="px-2 pb-1 text-[12px] font-medium"
+                class="px-2 pt-0.5 pb-1 text-[12px] font-medium leading-normal"
                 :style="{ color: 'var(--nc-text-muted)' }"
               >
                 {{ $t('fields.standardFieldsSection') }}
@@ -156,7 +156,7 @@
                   borderColor: nameError ? '#ef4444' : 'var(--nc-border-input)',
                   color: 'var(--nc-text-primary)',
                 }"
-                :placeholder="$t(`fields.types.${uidt}`)"
+                :placeholder="uiStore.editingField ? $t(`fields.types.${uidt}`) : $t('fields.fieldNameOptional')"
                 @input="nameError = ''"
                 @keydown.enter.prevent="handleCreate"
               />
@@ -209,17 +209,14 @@
             >
               <div class="flex items-center justify-between gap-2">
                 <span class="text-[12px] font-semibold">{{ $t('fields.selectOptions') }}</span>
-                <div class="flex items-center gap-1.5">
-                  <a-button size="small" @click="alphabetizeOptions">{{ $t('contextMenu.alphabetize') }}</a-button>
-                  <a-button size="small" @click="addSelectOption">+ {{ $t('fields.addOption') }}</a-button>
-                </div>
+                <a-button size="small" @click="alphabetizeOptions">{{ $t('contextMenu.alphabetize') }}</a-button>
               </div>
-              <div class="nc-select-options-list space-y-2 max-h-[190px] overflow-y-auto">
+              <div class="nc-select-options-list space-y-1.5 max-h-[210px] overflow-y-auto">
                 <div
                   v-for="(opt, idx) in selectOptions"
                   :key="idx"
                   :data-select-opt-idx="idx"
-                  class="nc-select-option-row flex items-center gap-2 rounded-[6px] px-1 py-0.5 transition-all"
+                  class="nc-select-option-row flex items-center gap-1.5 rounded-[6px] px-1 py-0.5 transition-all"
                   :style="{
                     opacity: dragOptIdx === idx ? 0.55 : 1,
                     backgroundColor: dragOptIdx === idx ? 'var(--nc-hover-bg)' : 'transparent',
@@ -228,36 +225,74 @@
                   }"
                 >
                   <span
-                    class="nc-select-opt-handle cursor-grab active:cursor-grabbing opacity-50 hover:opacity-100 select-none text-xs px-1 py-1 touch-none"
+                    class="nc-select-opt-handle cursor-grab active:cursor-grabbing opacity-45 hover:opacity-100 select-none text-xs px-1 py-1 touch-none"
                     title="Drag to reorder"
                     @pointerdown.prevent="startSelectOptionDrag(idx, $event)"
                   >
                     ⋮⋮
                   </span>
-                  <a-popover trigger="click" placement="bottomLeft" :overlay-style="{ zIndex: 1350 }">
+                  <a-popover
+                    :open="openColorPickerIdx === idx"
+                    trigger="click"
+                    placement="bottomLeft"
+                    :overlay-style="{ zIndex: 1350 }"
+                    @open-change="(v: boolean) => { openColorPickerIdx = v ? idx : (openColorPickerIdx === idx ? null : openColorPickerIdx); }"
+                  >
                     <template #content>
                       <FieldsColorPicker36
                         :model-value="opt.color"
+                        :preview-text="opt.title"
                         @select="
                           (sw) => {
                             opt.color = sw.bg;
                             opt.textColor = sw.text;
+                            openColorPickerIdx = null;
                           }
                         "
                       />
                     </template>
                     <button
                       type="button"
-                      class="w-7 h-7 rounded-full border shrink-0 cursor-pointer text-[10px] font-bold"
-                      :style="{ backgroundColor: opt.color, color: opt.textColor, borderColor: 'rgba(0,0,0,0.1)' }"
+                      class="nc-color-swatch-trigger w-6 h-6 rounded-full border shrink-0 cursor-pointer flex items-center justify-center text-[10px] font-bold transition-transform hover:scale-105"
+                      :style="{ backgroundColor: opt.color, color: opt.textColor, borderColor: 'rgba(0,0,0,0.12)' }"
+                      @click.stop="openColorPickerIdx = openColorPickerIdx === idx ? null : idx"
                     >
-                      Aa
+                      ▾
                     </button>
                   </a-popover>
-                  <a-input v-model:value="opt.title" size="small" :placeholder="$t('fields4.optionLabelPlaceholder')" />
-                  <a-button size="small" danger @click="selectOptions.splice(idx, 1)">×</a-button>
+                  <input
+                    :ref="(el) => setOptionInputRef(idx, el)"
+                    v-model="opt.title"
+                    type="text"
+                    class="nc-select-opt-input flex-1 min-w-0 h-[28px] px-2.5 rounded-[5px] border outline-none text-[13px] transition-colors focus:border-[#166EE1]"
+                    :style="{
+                      backgroundColor: 'var(--nc-bg-canvas)',
+                      borderColor: 'var(--nc-border-input)',
+                      color: 'var(--nc-text-primary)',
+                    }"
+                    :placeholder="$t('fields4.optionLabelPlaceholder')"
+                    @blur="onSelectOptionBlur(idx)"
+                    @keydown.enter.prevent="addSelectOption"
+                  />
+                  <button
+                    type="button"
+                    class="nc-select-opt-delete w-6 h-6 rounded-[5px] border-0 bg-transparent opacity-55 hover:opacity-100 hover:bg-red-500/10 hover:text-red-500 cursor-pointer flex items-center justify-center text-[15px] leading-none shrink-0"
+                    :title="$t('common.delete')"
+                    @click="removeSelectOption(idx)"
+                  >
+                    ×
+                  </button>
                 </div>
               </div>
+              <button
+                type="button"
+                class="nc-add-select-option-btn w-full h-[30px] px-2.5 rounded-[6px] border border-dashed bg-transparent hover:bg-[var(--nc-hover-bg)] text-[12.5px] font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
+                :style="{ borderColor: 'var(--nc-border-input)', color: 'var(--nc-text-secondary)' }"
+                @click="addSelectOption"
+              >
+                <span>+</span>
+                <span>{{ $t('fields.addOption') }}</span>
+              </button>
             </div>
 
             <!-- Checkbox Style Config (Airtable icon + 10 colors) -->
@@ -1504,7 +1539,41 @@ const agentPresets: AgentPreset[] = [
   },
 ];
 
+const PRIMARY_FIELD_ALLOWED_UIDTS = new Set<UITypes>([
+  UITypes.SingleLineText,
+  UITypes.LongText,
+  UITypes.Date,
+  UITypes.DateTime,
+  UITypes.PhoneNumber,
+  UITypes.Email,
+  UITypes.URL,
+  UITypes.Number,
+  UITypes.Decimal,
+  UITypes.Currency,
+  UITypes.Percent,
+  UITypes.Duration,
+  UITypes.Formula,
+  UITypes.AutoNumber,
+  UITypes.Barcode,
+]);
+
+const isPrimaryEditing = computed(() => {
+  const ef = uiStore.editingField;
+  if (!ef) return false;
+  return Boolean(ef.is_display_value || baseStore.activeTable?.display_field_id === ef.id);
+});
+
+const pickerBodyRef = ref<HTMLElement | null>(null);
+const openColorPickerIdx = ref<number | null>(null);
+const optionInputRefs = new Map<number, HTMLInputElement | null>();
+
+function setOptionInputRef(idx: number, el: any) {
+  if (el) optionInputRefs.set(idx, el as HTMLInputElement);
+  else optionInputRefs.delete(idx);
+}
+
 const filteredAgents = computed(() => {
+  if (isPrimaryEditing.value) return [];
   const q = searchQuery.value.trim().toLowerCase();
   if (!q) return agentPresets;
   return agentPresets.filter((ag) => {
@@ -1514,9 +1583,12 @@ const filteredAgents = computed(() => {
 });
 
 const filteredStandardTypes = computed(() => {
+  const source = isPrimaryEditing.value
+    ? orderedFieldCatalog.value.filter((ft) => PRIMARY_FIELD_ALLOWED_UIDTS.has(ft.uidt as UITypes))
+    : orderedFieldCatalog.value;
   const q = searchQuery.value.trim().toLowerCase();
-  if (!q) return orderedFieldCatalog.value;
-  return orderedFieldCatalog.value.filter((ft) => {
+  if (!q) return source;
+  return source.filter((ft) => {
     const lbl = t(`fields.types.${ft.uidt}`).toLowerCase();
     return lbl.includes(q) || String(ft.uidt).toLowerCase().includes(q);
   });
@@ -1590,26 +1662,60 @@ function selectAgentPreset(ag: AgentPreset) {
 }
 
 function openPickerStep() {
+  openColorPickerIdx.value = null;
   step.value = 'pick';
-  nextTick(() => searchInputRef.value?.focus());
+  nextTick(() => {
+    if (pickerBodyRef.value) pickerBodyRef.value.scrollTop = 0;
+    searchInputRef.value?.focus();
+  });
 }
 
 function closePopover() {
+  openColorPickerIdx.value = null;
   uiStore.closeAddFieldPopover();
 }
 
 function onGlobalKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape' && uiStore.addFieldModalOpen) {
+    if (openColorPickerIdx.value !== null) {
+      e.preventDefault();
+      e.stopPropagation();
+      openColorPickerIdx.value = null;
+      return;
+    }
     closePopover();
   }
 }
 
+function onGlobalPointerDown(e: PointerEvent) {
+  if (openColorPickerIdx.value === null) return;
+  const target = e.target as HTMLElement | null;
+  if (!target) {
+    openColorPickerIdx.value = null;
+    return;
+  }
+  if (
+    target.closest('.nc-color-picker-popover') ||
+    target.closest('.nc-color-swatch-trigger') ||
+    target.closest('.ant-popover-inner')
+  ) {
+    return;
+  }
+  openColorPickerIdx.value = null;
+}
+
 onMounted(() => {
-  if (import.meta.client) window.addEventListener('keydown', onGlobalKeydown);
+  if (import.meta.client) {
+    window.addEventListener('keydown', onGlobalKeydown, true);
+    document.addEventListener('pointerdown', onGlobalPointerDown, true);
+  }
 });
 
 onBeforeUnmount(() => {
-  if (import.meta.client) window.removeEventListener('keydown', onGlobalKeydown);
+  if (import.meta.client) {
+    window.removeEventListener('keydown', onGlobalKeydown, true);
+    document.removeEventListener('pointerdown', onGlobalPointerDown, true);
+  }
 });
 
 async function runInlineAiFormula() {
@@ -1658,8 +1764,48 @@ const linkedTargetFields = computed(() => {
 });
 
 function addSelectOption() {
+  openColorPickerIdx.value = null;
   const bg = AIRTABLE_LIGHT2_PILLS[selectOptions.value.length % AIRTABLE_LIGHT2_PILLS.length];
-  selectOptions.value.push({ title: '', color: bg, textColor: '#1D1F25' });
+  selectOptions.value.push({ title: '', color: bg, textColor: '#1D1F25', _isNew: true } as any);
+  const newIdx = selectOptions.value.length - 1;
+  nextTick(() => {
+    const inp = optionInputRefs.get(newIdx);
+    inp?.focus();
+    inp?.scrollIntoView({ block: 'nearest' });
+  });
+}
+
+function removeSelectOption(idx: number) {
+  if (openColorPickerIdx.value === idx) openColorPickerIdx.value = null;
+  else if (openColorPickerIdx.value !== null && openColorPickerIdx.value > idx) {
+    openColorPickerIdx.value -= 1;
+  }
+  selectOptions.value.splice(idx, 1);
+}
+
+function onSelectOptionBlur(idx: number) {
+  setTimeout(() => {
+    if (openColorPickerIdx.value === idx) return;
+    const opt: any = selectOptions.value[idx];
+    if (opt && opt._isNew && !String(opt.title || '').trim()) {
+      selectOptions.value.splice(idx, 1);
+    } else if (opt && opt._isNew) {
+      delete opt._isNew;
+    }
+  }, 120);
+}
+
+function resolveAutoFieldTitle(targetUidt: UITypes): string {
+  const baseName = t(`fields.types.${targetUidt}`) || String(targetUidt);
+  const existing = new Set(
+    (baseStore.activeTable?.fields || []).map((f) => f.title.trim().toLowerCase()),
+  );
+  if (!existing.has(baseName.toLowerCase())) return baseName;
+  let n = 2;
+  while (existing.has(`${baseName} ${n}`.toLowerCase())) {
+    n += 1;
+  }
+  return `${baseName} ${n}`;
 }
 
 watch(
@@ -1781,13 +1927,16 @@ async function handleCreate(confirmedTypeChange: boolean | Event = false) {
     message.warning('Select a table first');
     return;
   }
-  const trimmedTitle = title.value.trim();
-  if (!trimmedTitle) {
-    nameError.value = t('fields4.nameRequired');
-    nextTick(() => nameInputRef.value?.focus());
-    return;
-  }
   const efCheck = uiStore.editingField;
+  let trimmedTitle = title.value.trim();
+  if (!trimmedTitle) {
+    if (efCheck) {
+      nameError.value = t('fields4.nameRequired');
+      nextTick(() => nameInputRef.value?.focus());
+      return;
+    }
+    trimmedTitle = resolveAutoFieldTitle(uidt.value);
+  }
   const dup = (baseStore.activeTable?.fields || []).some(
     (f) =>
       f.title.trim().toLowerCase() === trimmedTitle.toLowerCase() &&
@@ -1803,7 +1952,6 @@ async function handleCreate(confirmedTypeChange: boolean | Event = false) {
     efCheck &&
     !isConfirmed &&
     uidt.value !== efCheck.uidt &&
-    !efCheck.is_display_value &&
     isIncompatibleTypeConversion(efCheck.uidt, uidt.value)
   ) {
     showTypeChangeConfirm.value = true;
@@ -1907,7 +2055,7 @@ async function handleCreate(confirmedTypeChange: boolean | Event = false) {
         default_value_json: defaultValue.value ? defaultValue.value : null,
         options_json: { ...(ef.options_json || {}), ...options_json },
       };
-      if (uidt.value !== ef.uidt && !ef.is_display_value) {
+      if (uidt.value !== ef.uidt) {
         patchBody.uidt = uidt.value;
       }
       await api.patch(`/api/v1/fields/${ef.id}`, patchBody);

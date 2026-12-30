@@ -1,68 +1,69 @@
 <template>
-  <div class="nc-advance-color-picker space-y-2.5" style="width: 312px">
-    <div class="text-[11px] font-medium" :style="{ color: 'var(--nc-text-muted)' }">
-      Pastel Swatches
+  <div
+    class="nc-advance-color-picker nc-color-picker-popover select-none"
+    :style="{ width: compact ? '386px' : '446px' }"
+    @mousedown.stop
+  >
+    <div v-if="!compact" class="flex items-center justify-between mb-2">
+      <span class="text-[11.5px] font-medium" :style="{ color: 'var(--nc-text-muted)' }">
+        {{ $t('fields.colorPalette40') }}
+      </span>
     </div>
-    <div class="grid grid-cols-10 gap-1">
+    <div class="grid grid-cols-10" :class="compact ? 'gap-1' : 'gap-1.5'">
       <button
-        v-for="(bg, idx) in airtableLight2Swatches"
-        :key="`at-${idx}`"
+        v-for="(swatch, idx) in AIRTABLE_40_COLORS"
+        :key="swatch.name || idx"
         type="button"
-        class="w-6 h-6 rounded-full border flex items-center justify-center text-[9px] font-semibold cursor-pointer transition-transform hover:scale-110"
-        :style="{
-          backgroundColor: bg,
-          color: '#1D1F25',
-          borderColor: modelValue === bg ? '#166EE1' : 'rgba(0,0,0,0.08)',
-          outline: modelValue === bg ? '2px solid #166EE1' : 'none',
-        }"
-        @click="$emit('select', { row: 'lightest', hue: 'pastel', bg, text: '#1D1F25' } as any)"
-      >
-        Aa
-      </button>
-    </div>
-    <div class="text-[11px] font-medium" :style="{ color: 'var(--nc-text-muted)' }">
-      {{ $t('fields.colorPalette36') }}
-    </div>
-    <div class="grid grid-cols-9 gap-1.5">
-      <button
-        v-for="(swatch, idx) in SELECT_PALETTE"
-        :key="idx"
-        type="button"
-        class="w-7 h-7 rounded-md border flex items-center justify-center text-[10px] font-bold cursor-pointer transition-transform hover:scale-110"
+        class="nc-color-swatch-btn border flex items-center justify-center cursor-pointer transition-transform hover:scale-105 overflow-hidden"
+        :class="compact ? 'w-[34px] h-[34px] rounded-[6px]' : 'h-[24px] px-1.5 rounded-full text-[11px] font-medium'"
         :style="{
           backgroundColor: swatch.bg,
           color: swatch.text,
-          borderColor: modelValue === swatch.bg ? '#166EE1' : 'rgba(0,0,0,0.08)',
-          outline: modelValue === swatch.bg ? '2px solid #166EE1' : 'none',
+          borderColor: isSelected(swatch.bg) ? '#166EE1' : 'rgba(0,0,0,0.08)',
+          outline: isSelected(swatch.bg) ? '2px solid #166EE1' : 'none',
+          outlineOffset: isSelected(swatch.bg) ? '1px' : '0px',
         }"
-        :title="`${swatch.row} ${swatch.hue} (${swatch.bg})`"
+        :title="`${swatch.name} (${swatch.bg})`"
+        :aria-label="swatch.name"
         @click="$emit('select', swatch)"
       >
-        Aa
+        <Check v-if="compact && isSelected(swatch.bg)" class="w-4 h-4 shrink-0" :stroke-width="2.5" />
+        <span v-else-if="!compact" class="truncate">{{ previewLabel }}</span>
       </button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { SELECT_PALETTE, type SelectColorSwatch } from '@nc/shared';
+import { Check } from 'lucide-vue-next';
+import { AIRTABLE_40_COLORS, type SelectColorSwatch } from '@nc/shared';
 
-const airtableLight2Swatches = [
-  'rgb(209, 226, 255)',
-  'rgb(196, 236, 255)',
-  'rgb(193, 245, 240)',
-  'rgb(207, 245, 209)',
-  'rgb(255, 234, 182)',
-  'rgb(255, 224, 204)',
-  'rgb(255, 212, 224)',
-  'rgb(250, 210, 252)',
-  'rgb(224, 218, 253)',
-  'rgb(229, 233, 240)',
-];
-
-defineProps<{
+const props = defineProps<{
   modelValue?: string;
+  previewText?: string;
+  compact?: boolean;
 }>();
+
+function normalizeHex(c?: string): string {
+  const raw = String(c || '').trim();
+  if (!raw) return '';
+  if (raw.startsWith('#')) return raw.toUpperCase();
+  const m = raw.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (m) {
+    return `#${Number(m[1]).toString(16).padStart(2, '0')}${Number(m[2]).toString(16).padStart(2, '0')}${Number(m[3]).toString(16).padStart(2, '0')}`.toUpperCase();
+  }
+  return raw.toUpperCase();
+}
+
+function isSelected(bg: string): boolean {
+  const cur = normalizeHex(props.modelValue);
+  return Boolean(cur && cur === bg.toUpperCase());
+}
+
+const previewLabel = computed(() => {
+  const txt = String(props.previewText || '').trim();
+  return txt ? txt.slice(0, 6) : 'Aa';
+});
 
 defineEmits<{
   (e: 'select', swatch: SelectColorSwatch): void;

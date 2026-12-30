@@ -211,6 +211,17 @@ export class EnterpriseController {
     return this.enterprise.restoreSnapshot(bid, snapshotId, user);
   }
 
+  @Post('bases/:bid/snapshots/:snapshotId/clone')
+  @ApiOperation({ summary: 'Create a new copied base in the same workspace from a snapshot (non-destructive)' })
+  cloneFromSnapshot(
+    @Param('bid') bid: string,
+    @Param('snapshotId') snapshotId: string,
+    @Body() body: { title?: string },
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.enterprise.cloneFromSnapshot(bid, snapshotId, user, body?.title);
+  }
+
   @Delete('bases/:bid/snapshots/:snapshotId')
   deleteSnapshot(
     @Param('bid') bid: string,

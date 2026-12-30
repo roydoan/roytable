@@ -1,4 +1,4 @@
-import { UITypes } from '@nc/shared';
+import { UITypes, getSwatchTextColor } from '@nc/shared';
 
 const SYSTEM_KEYS = new Set([
   'id',
@@ -236,9 +236,10 @@ export function resolveSelectOptionStyle(
   const opt = optIdx >= 0 ? opts[optIdx] : null;
   const fallbackBg =
     AIRTABLE_LIGHT2_PILLS[Math.abs(optIdx >= 0 ? optIdx : str.length) % AIRTABLE_LIGHT2_PILLS.length];
+  const bg = opt?.color || fallbackBg;
   return {
-    backgroundColor: opt?.color || fallbackBg,
-    color: opt?.textColor || 'rgb(29, 31, 37)',
+    backgroundColor: bg,
+    color: opt?.textColor || getSwatchTextColor(bg),
   };
 }
 

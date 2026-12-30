@@ -195,10 +195,34 @@ export class FieldsService {
     }
 
     const patch: Record<string, any> = { updated_at: new Date() };
+    const isPrimaryField =
+      Boolean(field.is_display_value) || table.display_field_id === field.id;
+    const PRIMARY_FIELD_ALLOWED_UIDTS = new Set<UITypes>([
+      UITypes.SingleLineText,
+      UITypes.LongText,
+      UITypes.Date,
+      UITypes.DateTime,
+      UITypes.PhoneNumber,
+      UITypes.Email,
+      UITypes.URL,
+      UITypes.Number,
+      UITypes.Decimal,
+      UITypes.Currency,
+      UITypes.Percent,
+      UITypes.Duration,
+      UITypes.Formula,
+      UITypes.AutoNumber,
+      UITypes.Barcode,
+    ]);
     const effectiveUidt = (dto.uidt && FIELD_TYPE_MAP[dto.uidt] ? dto.uidt : field.uidt) as UITypes;
     if (dto.uidt && dto.uidt !== field.uidt) {
       if (!FIELD_TYPE_MAP[dto.uidt]) {
         throw new BadRequestException(`Unsupported field type (uidt): ${dto.uidt}`);
+      }
+      if (isPrimaryField && !PRIMARY_FIELD_ALLOWED_UIDTS.has(dto.uidt as UITypes)) {
+        throw new BadRequestException(
+          `Primary field cannot be changed to "${dto.uidt}". Allowed primary field types: ${Array.from(PRIMARY_FIELD_ALLOWED_UIDTS).join(', ')}.`,
+        );
       }
       const wasVirtual = this.ddl.isVirtualUidt(field.uidt);
       const nextVirtual = this.ddl.isVirtualUidt(dto.uidt);
@@ -321,5 +345,114 @@ export class FieldsService {
       expression,
       fields.map((f: any) => f.title),
     );
+  }
+
+  async getTableFieldDependencies(tableId: string, userId: string) {
+    const table = await this.getTableAuthorized(tableId, userId);
+    const fields = await this.db
+      .meta('fields')
+      .where({ table_id: tableId })
+      .orderBy('order_index', 'asc');
+    const views = await this.db.meta('views').where({ table_id: tableId });
+    const viewIds = views.map((v: any) => v.id);
+
+    const [filters, sorts, groups, colorRules, depCfg, workflows] = await Promise.all([
+      viewIds.length ? this.db.meta('view_filters').whereIn('view_id', viewIds) : [],
+      viewIds.length ? this.db.meta('view_sorts').whereIn('view_id', viewIds) : [],
+      viewIds.length ? this.db.meta('view_groups').whereIn('view_id', viewIds) : [],
+      viewIds.length ? this.db.meta('view_color_rules').whereIn('view_id', viewIds) : [],
+      this.db.meta('table_date_dependencies').where({ table_id: tableId }).first(),
+      this.db.meta('workflows').where({ base_id: table.base_id }).catch(() => []),
+    ]);
+
+    const viewsById = new Map<string, any>(views.map((v: any) => [v.id, v]));
+    const result: Record<
+      string,
+      {
+        total: number;
+        views: Array<{ id: string; title: string; type: string; reasons: string[] }>;
+        fields: Array<{ id: string; title: string; uidt: string }>;
+        configurations: Array<{ id: string; title: string }>;
+        automations: Array<{ id: string; title: string }>;
+      }
+    > = {};
+
+    for (const f of fields) {
+      const viewReasonMap = new Map<string, Set<string>>();
+      const addViewRef = (vid: string, reason: string) => {
+        if (!viewsById.has(vid)) return;
+        if (!viewReasonMap.has(vid)) viewReasonMap.set(vid, new Set());
+        viewReasonMap.get(vid)!.add(reason);
+      };
+
+      for (const flt of filters) {
+        if (flt.field_id === f.id) addViewRef(flt.view_id, 'filter');
+      }
+      for (const srt of sorts) {
+        if (srt.field_id === f.id) addViewRef(srt.view_id, 'sort');
+      }
+      for (const grp of groups) {
+        if (grp.field_id === f.id) addViewRef(grp.view_id, 'group');
+      }
+      for (const cr of colorRules) {
+        if (cr.field_id === f.id) addViewRef(cr.view_id, 'color');
+      }
+
+      for (const vw of views) {
+        const metaStr = JSON.stringify(vw.meta_json || {});
+        if (metaStr.includes(f.id)) {
+          addViewRef(vw.id, 'config');
+        }
+      }
+
+      const depFields: Array<{ id: string; title: string; uidt: string }> = [];
+      for (const other of fields) {
+        if (other.id === f.id) continue;
+        const optStr = JSON.stringify(other.options_json || {});
+        const formula: string = other.options_json?.formula || '';
+        if (
+          (other.uidt === UITypes.Formula && formula.includes(`{${f.title}}`)) ||
+          optStr.includes(f.id)
+        ) {
+          depFields.push({ id: other.id, title: other.title, uidt: other.uidt });
+        }
+      }
+
+      const depConfigs: Array<{ id: string; title: string }> = [];
+      if (depCfg && depCfg.is_enabled) {
+        if (
+          depCfg.start_date_field_id === f.id ||
+          depCfg.end_date_field_id === f.id ||
+          depCfg.duration_field_id === f.id ||
+          depCfg.predecessor_field_id === f.id ||
+          depCfg.milestone_field_id === f.id
+        ) {
+          depConfigs.push({ id: depCfg.id || 'date-deps', title: 'Date dependencies' });
+        }
+      }
+
+      const depAutomations: Array<{ id: string; title: string }> = [];
+      for (const wf of workflows || []) {
+        const wfStr = JSON.stringify(wf);
+        if (wfStr.includes(f.id) || wfStr.includes(`"${f.title}"`)) {
+          depAutomations.push({ id: wf.id, title: wf.title || wf.name || 'Automation' });
+        }
+      }
+
+      const depViews = Array.from(viewReasonMap.entries()).map(([vid, reasons]) => {
+        const vw = viewsById.get(vid);
+        return { id: vw.id, title: vw.title, type: vw.type, reasons: Array.from(reasons) };
+      });
+
+      result[f.id] = {
+        total: depViews.length + depFields.length + depConfigs.length + depAutomations.length,
+        views: depViews,
+        fields: depFields,
+        configurations: depConfigs,
+        automations: depAutomations,
+      };
+    }
+
+    return result;
   }
 }

@@ -141,6 +141,7 @@ export type DashboardWidgetType =
   | 'donut'
   | 'scatter'
   | 'funnel'
+  | 'pivot'
   | 'iframe';
 
 export interface DashboardWidgetCatalogItem {
@@ -159,6 +160,7 @@ export const DASHBOARD_WIDGET_TYPES: readonly DashboardWidgetCatalogItem[] = [
   { type: 'donut', label: 'Donut Chart', defaultW: 4, defaultH: 5 },
   { type: 'scatter', label: 'Scatter Plot', defaultW: 6, defaultH: 5 },
   { type: 'funnel', label: 'Funnel Chart', defaultW: 4, defaultH: 5 },
+  { type: 'pivot', label: 'Pivot Table', defaultW: 6, defaultH: 5 },
   { type: 'iframe', label: 'iFrame', defaultW: 6, defaultH: 5 },
 ];
 

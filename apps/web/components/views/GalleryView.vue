@@ -311,10 +311,12 @@ const props = withDefaults(
     records: RecordDto[];
     groups?: any[] | null;
     rowColors?: Record<string, string>;
+    viewMeta?: Record<string, any> | null;
   }>(),
   {
     groups: null,
     rowColors: () => ({}),
+    viewMeta: null,
   },
 );
 
@@ -344,9 +346,10 @@ watch(
   },
 );
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'expand-record', record: RecordDto): void;
   (e: 'record-context-menu', record: RecordDto, event: MouseEvent): void;
+  (e: 'save-meta', metaPatch: Record<string, any>): void;
 }>();
 
 const { apiBase } = useApi();
@@ -357,6 +360,43 @@ const wrapLongText = ref(false);
 const fieldOrderIds = ref<string[]>([]);
 const hiddenCardFieldIds = ref<Set<string>>(new Set());
 const dragFieldIdx = ref<number | null>(null);
+
+let hydratingGalleryMeta = false;
+let saveGalleryTimer: ReturnType<typeof setTimeout> | null = null;
+
+watch(
+  () => props.viewMeta,
+  (m) => {
+    hydratingGalleryMeta = true;
+    if (m && typeof m === 'object') {
+      if (m.galleryCoverFit === 'cover' || m.galleryCoverFit === 'contain') coverFit.value = m.galleryCoverFit;
+      if (m.galleryCoverFieldTitle !== undefined) coverFieldTitle.value = m.galleryCoverFieldTitle || undefined;
+      if (typeof m.galleryShowFieldLabels === 'boolean') showFieldLabels.value = m.galleryShowFieldLabels;
+      if (typeof m.galleryWrapLongText === 'boolean') wrapLongText.value = m.galleryWrapLongText;
+      if (Array.isArray(m.galleryFieldOrderIds)) fieldOrderIds.value = [...m.galleryFieldOrderIds];
+      if (Array.isArray(m.galleryHiddenFieldIds)) hiddenCardFieldIds.value = new Set(m.galleryHiddenFieldIds);
+    }
+    nextTick(() => {
+      hydratingGalleryMeta = false;
+    });
+  },
+  { immediate: true },
+);
+
+watch([coverFit, coverFieldTitle, showFieldLabels, wrapLongText, fieldOrderIds, hiddenCardFieldIds], () => {
+  if (hydratingGalleryMeta) return;
+  if (saveGalleryTimer) clearTimeout(saveGalleryTimer);
+  saveGalleryTimer = setTimeout(() => {
+    emit('save-meta', {
+      galleryCoverFit: coverFit.value,
+      galleryCoverFieldTitle: coverFieldTitle.value || null,
+      galleryShowFieldLabels: showFieldLabels.value,
+      galleryWrapLongText: wrapLongText.value,
+      galleryFieldOrderIds: [...fieldOrderIds.value],
+      galleryHiddenFieldIds: Array.from(hiddenCardFieldIds.value),
+    });
+  }, 150);
+}, { deep: true });
 
 function selectPillStyle(field: FieldDto, val: any) {
   return resolveSelectOptionStyle(field, val);

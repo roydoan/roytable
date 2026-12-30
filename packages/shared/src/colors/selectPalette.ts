@@ -1,56 +1,105 @@
 export interface SelectColorSwatch {
   row: 'lightest' | 'soft' | 'vivid' | 'dark';
-  hue: 'neutral' | 'red' | 'orange' | 'yellow' | 'green' | 'teal' | 'blue' | 'purple' | 'pink';
+  hue: 'blue' | 'cyan' | 'teal' | 'green' | 'yellow' | 'orange' | 'red' | 'pink' | 'purple' | 'gray' | 'neutral';
+  name: string;
   bg: string;
   text: string;
 }
 
 /**
- * Exact 36-swatch SingleSelect / MultiSelect palette extracted from
- * scan_outputs/06_interactive_views_deep_scan.md (4 rows x 9 hues).
+ * Exact 40-color Airtable Team/Pro palette (4 rows x 10 columns) extracted from
+ * step11_pro_batch2_color_sections_locks/spec.json.
+ * Rows: Light/Pastel (0), Medium (1), Dark/Vivid (2), Darker (3).
+ * Columns: blue, cyan, teal, green, yellow, orange, red, pink, purple, gray.
  */
-export const SELECT_PALETTE: SelectColorSwatch[] = [
-  // Row 1 (Lightest)
-  { row: 'lightest', hue: 'neutral', bg: 'rgb(244,244,245)', text: 'rgb(82,82,90)' },
-  { row: 'lightest', hue: 'red', bg: 'rgb(255,219,217)', text: 'rgb(136,37,32)' },
-  { row: 'lightest', hue: 'orange', bg: 'rgb(254,230,214)', text: 'rgb(117,63,28)' },
-  { row: 'lightest', hue: 'yellow', bg: 'rgb(255,240,209)', text: 'rgb(103,77,24)' },
-  { row: 'lightest', hue: 'green', bg: 'rgb(212,247,224)', text: 'rgb(22,91,46)' },
-  { row: 'lightest', hue: 'teal', bg: 'rgb(202,248,247)', text: 'rgb(21,89,88)' },
-  { row: 'lightest', hue: 'blue', bg: 'rgb(215,242,255)', text: 'rgb(26,84,112)' },
-  { row: 'lightest', hue: 'purple', bg: 'rgb(229,212,245)', text: 'rgb(92,40,142)' },
-  { row: 'lightest', hue: 'pink', bg: 'rgb(254,216,244)', text: 'rgb(130,30,103)' },
+export const AIRTABLE_40_COLORS: SelectColorSwatch[] = [
+  // Row 0 — Light / Pastel
+  { row: 'lightest', hue: 'blue', name: 'blue', bg: '#D1E2FF', text: '#1D1F25' },
+  { row: 'lightest', hue: 'cyan', name: 'cyan', bg: '#C4ECFF', text: '#1D1F25' },
+  { row: 'lightest', hue: 'teal', name: 'teal', bg: '#C1F5F0', text: '#1D1F25' },
+  { row: 'lightest', hue: 'green', name: 'green', bg: '#CFF5D1', text: '#1D1F25' },
+  { row: 'lightest', hue: 'yellow', name: 'yellow', bg: '#FFEAB6', text: '#1D1F25' },
+  { row: 'lightest', hue: 'orange', name: 'orange', bg: '#FFE0CC', text: '#1D1F25' },
+  { row: 'lightest', hue: 'red', name: 'red', bg: '#FFD4E0', text: '#1D1F25' },
+  { row: 'lightest', hue: 'pink', name: 'pink', bg: '#FAD2FC', text: '#1D1F25' },
+  { row: 'lightest', hue: 'purple', name: 'purple', bg: '#E0DAFD', text: '#1D1F25' },
+  { row: 'lightest', hue: 'gray', name: 'gray', bg: '#E5E9F0', text: '#1D1F25' },
 
-  // Row 2 (Soft)
-  { row: 'soft', hue: 'neutral', bg: 'rgb(213,213,217)', text: 'rgb(64,64,71)' },
-  { row: 'soft', hue: 'red', bg: 'rgb(255,146,140)', text: 'rgb(73,20,17)' },
-  { row: 'soft', hue: 'orange', bg: 'rgb(252,180,131)', text: 'rgb(80,44,19)' },
-  { row: 'soft', hue: 'yellow', bg: 'rgb(253,216,137)', text: 'rgb(87,65,20)' },
-  { row: 'soft', hue: 'green', bg: 'rgb(125,230,163)', text: 'rgb(17,71,37)' },
-  { row: 'soft', hue: 'teal', bg: 'rgb(125,236,232)', text: 'rgb(18,75,73)' },
-  { row: 'soft', hue: 'blue', bg: 'rgb(134,217,255)', text: 'rgb(20,64,85)' },
-  { row: 'soft', hue: 'purple', bg: 'rgb(177,125,225)', text: 'rgb(11,11,14)' },
-  { row: 'soft', hue: 'pink', bg: 'rgb(253,137,221)', text: 'rgb(70,17,56)' },
+  // Row 1 — Medium
+  { row: 'soft', hue: 'blue', name: 'blueMedium', bg: '#A0C6FF', text: '#1D1F25' },
+  { row: 'soft', hue: 'cyan', name: 'cyanMedium', bg: '#88DBFF', text: '#1D1F25' },
+  { row: 'soft', hue: 'teal', name: 'tealMedium', bg: '#74EBE1', text: '#1D1F25' },
+  { row: 'soft', hue: 'green', name: 'greenMedium', bg: '#9AE095', text: '#1D1F25' },
+  { row: 'soft', hue: 'yellow', name: 'yellowMedium', bg: '#FFD66B', text: '#1D1F25' },
+  { row: 'soft', hue: 'orange', name: 'orangeMedium', bg: '#FFB68E', text: '#1D1F25' },
+  { row: 'soft', hue: 'red', name: 'redMedium', bg: '#FFA6C1', text: '#1D1F25' },
+  { row: 'soft', hue: 'pink', name: 'pinkMedium', bg: '#F797EF', text: '#1D1F25' },
+  { row: 'soft', hue: 'purple', name: 'purpleMedium', bg: '#BFAEFC', text: '#1D1F25' },
+  { row: 'soft', hue: 'gray', name: 'grayMedium', bg: '#C4C7CD', text: '#1D1F25' },
 
-  // Row 3 (Vivid)
-  { row: 'vivid', hue: 'neutral', bg: 'rgb(106,113,132)', text: 'rgb(255,255,255)' },
-  { row: 'vivid', hue: 'red', bg: 'rgb(255,74,63)', text: 'rgb(11,11,14)' },
-  { row: 'vivid', hue: 'orange', bg: 'rgb(250,130,49)', text: 'rgb(37,20,9)' },
-  { row: 'vivid', hue: 'yellow', bg: 'rgb(252,190,58)', text: 'rgb(71,53,17)' },
-  { row: 'vivid', hue: 'green', bg: 'rgb(39,214,101)', text: 'rgb(13,53,27)' },
-  { row: 'vivid', hue: 'teal', bg: 'rgb(47,223,217)', text: 'rgb(15,63,62)' },
-  { row: 'vivid', hue: 'blue', bg: 'rgb(54,191,255)', text: 'rgb(13,43,58)' },
-  { row: 'vivid', hue: 'purple', bg: 'rgb(125,38,205)', text: 'rgb(255,255,255)' },
-  { row: 'vivid', hue: 'pink', bg: 'rgb(252,58,198)', text: 'rgb(11,11,14)' },
+  // Row 2 — Dark / Vivid
+  { row: 'vivid', hue: 'blue', name: 'blueDark', bg: '#166EE1', text: '#FFFFFF' },
+  { row: 'vivid', hue: 'cyan', name: 'cyanDark', bg: '#39CAFF', text: '#1D1F25' },
+  { row: 'vivid', hue: 'teal', name: 'tealDark', bg: '#01DDD5', text: '#1D1F25' },
+  { row: 'vivid', hue: 'green', name: 'greenDark', bg: '#048A0E', text: '#FFFFFF' },
+  { row: 'vivid', hue: 'yellow', name: 'yellowDark', bg: '#FFBA05', text: '#1D1F25' },
+  { row: 'vivid', hue: 'orange', name: 'orangeDark', bg: '#D54401', text: '#FFFFFF' },
+  { row: 'vivid', hue: 'red', name: 'redDark', bg: '#DC043B', text: '#FFFFFF' },
+  { row: 'vivid', hue: 'pink', name: 'pinkDark', bg: '#DD04A8', text: '#FFFFFF' },
+  { row: 'vivid', hue: 'purple', name: 'purpleDark', bg: '#7C37EF', text: '#FFFFFF' },
+  { row: 'vivid', hue: 'gray', name: 'grayDark', bg: '#616670', text: '#FFFFFF' },
 
-  // Row 4 (Dark)
-  { row: 'dark', hue: 'neutral', bg: 'rgb(55,65,81)', text: 'rgb(209,213,220)' },
-  { row: 'dark', hue: 'red', bg: 'rgb(125,39,33)', text: 'rgb(238,215,213)' },
-  { row: 'dark', hue: 'orange', bg: 'rgb(150,78,29)', text: 'rgb(255,255,255)' },
-  { row: 'dark', hue: 'yellow', bg: 'rgb(101,76,23)', text: 'rgb(244,239,226)' },
-  { row: 'dark', hue: 'green', bg: 'rgb(16,86,40)', text: 'rgb(203,238,215)' },
-  { row: 'dark', hue: 'teal', bg: 'rgb(25,95,93)', text: 'rgb(243,250,250)' },
-  { row: 'dark', hue: 'blue', bg: 'rgb(22,76,102)', text: 'rgb(206,227,237)' },
-  { row: 'dark', hue: 'purple', bg: 'rgb(100,30,164)', text: 'rgb(232,219,243)' },
-  { row: 'dark', hue: 'pink', bg: 'rgb(101,23,79)', text: 'rgb(230,188,218)' },
+  // Row 3 — Darker
+  { row: 'dark', hue: 'blue', name: 'blueDarker', bg: '#0D52AC', text: '#FFFFFF' },
+  { row: 'dark', hue: 'cyan', name: 'cyanDarker', bg: '#0F68A2', text: '#FFFFFF' },
+  { row: 'dark', hue: 'teal', name: 'tealDarker', bg: '#17726E', text: '#FFFFFF' },
+  { row: 'dark', hue: 'green', name: 'greenDarker', bg: '#006400', text: '#FFFFFF' },
+  { row: 'dark', hue: 'yellow', name: 'yellowDarker', bg: '#AF6002', text: '#FFFFFF' },
+  { row: 'dark', hue: 'orange', name: 'orangeDarker', bg: '#AA2D00', text: '#FFFFFF' },
+  { row: 'dark', hue: 'red', name: 'redDarker', bg: '#B10F41', text: '#FFFFFF' },
+  { row: 'dark', hue: 'pink', name: 'pinkDarker', bg: '#AB0A83', text: '#FFFFFF' },
+  { row: 'dark', hue: 'purple', name: 'purpleDarker', bg: '#6231AE', text: '#FFFFFF' },
+  { row: 'dark', hue: 'gray', name: 'grayDarker', bg: '#41454D', text: '#FFFFFF' },
 ];
+
+export const SELECT_PALETTE: SelectColorSwatch[] = AIRTABLE_40_COLORS;
+
+function normalizeColorToHex(color: string): string {
+  const raw = String(color || '').trim();
+  if (!raw) return '';
+  if (raw.startsWith('#')) {
+    if (raw.length === 4) {
+      return `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`.toUpperCase();
+    }
+    return raw.toUpperCase();
+  }
+  const rgbMatch = raw.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    const r = Math.min(255, Number(rgbMatch[1])).toString(16).padStart(2, '0');
+    const g = Math.min(255, Number(rgbMatch[2])).toString(16).padStart(2, '0');
+    const b = Math.min(255, Number(rgbMatch[3])).toString(16).padStart(2, '0');
+    return `#${r}${g}${b}`.toUpperCase();
+  }
+  return raw.toUpperCase();
+}
+
+const SWATCH_TEXT_BY_HEX = new Map<string, string>(
+  AIRTABLE_40_COLORS.map((s) => [s.bg.toUpperCase(), s.text]),
+);
+
+/**
+ * Resolves exact Airtable foreground text color (#1D1F25 or #FFFFFF) for any swatch or custom hex/rgb color.
+ */
+export function getSwatchTextColor(bg: string): string {
+  const hex = normalizeColorToHex(bg);
+  const exact = SWATCH_TEXT_BY_HEX.get(hex);
+  if (exact) return exact;
+  if (/^#[0-9A-F]{6}$/.test(hex)) {
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    const yiq = (r * 299 + g * 587 + b * 114) / 1000;
+    return yiq < 145 ? '#FFFFFF' : '#1D1F25';
+  }
+  return '#1D1F25';
+}

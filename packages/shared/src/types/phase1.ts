@@ -77,7 +77,7 @@ export interface TableDto {
   updated_at: string;
   fields?: FieldDto[];
   views?: ViewDto[];
-  viewFolders?: Array<{ id: string; table_id: string; title: string; order_index: number }>;
+  viewFolders?: Array<{ id: string; table_id: string; title: string; order_index: number; is_collapsed?: boolean }>;
 }
 
 export interface FieldDto {

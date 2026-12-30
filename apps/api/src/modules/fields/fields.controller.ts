@@ -44,6 +44,12 @@ export class FieldsController {
     return this.fieldsService.listByTable(tid, user.id);
   }
 
+  @Get('tables/:tid/fields/dependencies')
+  @ApiOperation({ summary: 'Compute all views, fields, configurations, automations, and interfaces referencing each field' })
+  dependencies(@Param('tid') tid: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.fieldsService.getTableFieldDependencies(tid, user.id);
+  }
+
   @Post('tables/:tid/fields')
   @ApiOperation({ summary: 'Create a field (any of the 37 field types) + dynamic PostgreSQL DDL' })
   create(

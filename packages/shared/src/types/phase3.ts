@@ -79,6 +79,7 @@ export interface DateDependencyConfigDto {
   milestone_field_id: string | null;
   dependency_type: DependencyLinkType;
   skip_weekends: boolean;
+  holiday_dates?: string[];
   is_enabled: boolean;
   updated_at?: string;
 }
@@ -194,11 +195,32 @@ export interface FormValidationResult {
 // M3.5 — PUBLIC SHARING & VIEW GOVERNANCE
 // ============================================================================
 
+export interface ViewColorConditionClause {
+  fieldId: string;
+  op: 'eq' | 'neq' | 'contains' | 'notContains' | 'gt' | 'lt' | 'isBlank' | 'isNotBlank';
+  value?: any;
+}
+
+export interface ViewColorConditionRule {
+  id: string;
+  color: string;
+  conjunction?: 'and' | 'or';
+  conditions: ViewColorConditionClause[];
+}
+
+export interface ViewColorConfig {
+  mode: 'none' | 'selectField' | 'conditions';
+  selectFieldId?: string | null;
+  rules?: ViewColorConditionRule[];
+  defaultColor?: string | null;
+}
+
 export interface ViewFolderDto {
   id: string;
   table_id: string;
   title: string;
   order_index: number;
+  is_collapsed?: boolean;
   created_at?: string;
 }
 

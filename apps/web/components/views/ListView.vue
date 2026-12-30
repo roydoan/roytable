@@ -509,6 +509,7 @@ const props = defineProps<{
   records: RecordDto[];
   groups?: any[] | null;
   rowColors: Record<string, string>;
+  viewMeta?: Record<string, any> | null;
 }>();
 
 const emit = defineEmits<{
@@ -517,6 +518,7 @@ const emit = defineEmits<{
   quickCreate: [payload: Record<string, any>];
   createRecord: [defaults: Record<string, any>];
   recordContextMenu: [record: RecordDto, event: MouseEvent];
+  saveMeta: [metaPatch: Record<string, any>];
 }>();
 
 const { locale } = useI18n();
@@ -550,6 +552,31 @@ watch(
 const collapsed = ref<Record<string, boolean>>({});
 const parentFieldTitle = ref<string | undefined>(undefined);
 const editingNumKey = ref<string | null>(null);
+
+let hydratingListMeta = false;
+let saveListTimer: ReturnType<typeof setTimeout> | null = null;
+
+watch(
+  () => props.viewMeta,
+  (m) => {
+    hydratingListMeta = true;
+    if (m && typeof m === 'object' && m.listParentFieldTitle !== undefined) {
+      parentFieldTitle.value = m.listParentFieldTitle || undefined;
+    }
+    nextTick(() => {
+      hydratingListMeta = false;
+    });
+  },
+  { immediate: true },
+);
+
+watch(parentFieldTitle, (val) => {
+  if (hydratingListMeta) return;
+  if (saveListTimer) clearTimeout(saveListTimer);
+  saveListTimer = setTimeout(() => {
+    emit('saveMeta', { listParentFieldTitle: val || null });
+  }, 150);
+});
 
 // Row drag across groups
 const draggingRowId = ref<string | null>(null);

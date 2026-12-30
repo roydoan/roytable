@@ -107,10 +107,10 @@ export function getGridThemeColors(isDark: boolean): GridThemeColors {
     };
   }
   return {
-    canvasBg: '#ffffff',
+    canvasBg: '#F6F7F9',
     rowBg: '#ffffff',
-    headerBg: 'rgb(246, 248, 252)',
-    footerBg: 'rgb(249, 250, 251)',
+    headerBg: '#F8F9FB',
+    footerBg: '#F9FAFB',
     gridLine: 'rgba(0, 0, 0, 0.08)',
     textPrimary: 'rgb(29, 31, 37)',
     textSecondary: 'rgb(65, 69, 77)',
@@ -122,45 +122,261 @@ export function getGridThemeColors(isDark: boolean): GridThemeColors {
   };
 }
 
-function getFieldTypeGlyph(uidt: string): string {
+function drawFieldHeaderIcon(
+  ctx: CanvasRenderingContext2D,
+  uidt: string,
+  x: number,
+  cy: number,
+  color: string,
+) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 1.45;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const cx = x + 7;
+
   switch (uidt) {
-    case UITypes.ID: return 'ID';
-    case UITypes.SingleLineText: return 'A';
-    case UITypes.LongText: return '≡';
-    case UITypes.Number:
-    case UITypes.Decimal:
-    case UITypes.AutoNumber:
-    case UITypes.Count: return '#';
-    case UITypes.Currency: return '$';
-    case UITypes.Percent: return '%';
-    case UITypes.Checkbox: return '☑';
-    case UITypes.SingleSelect: return '▾';
-    case UITypes.MultiSelect: return '☷';
+    case UITypes.SingleSelect: {
+      // Crisp circle-chevron-down icon (matching Airtable & Lucide CircleChevronDown)
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5.8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 2.6, cy - 0.9);
+      ctx.lineTo(cx, cy + 1.9);
+      ctx.lineTo(cx + 2.6, cy - 0.9);
+      ctx.stroke();
+      break;
+    }
+    case UITypes.MultiSelect: {
+      // Clean stacked list-checks icon
+      for (const dy of [-3.5, 0, 3.5]) {
+        ctx.beginPath();
+        ctx.moveTo(x + 2, cy + dy);
+        ctx.lineTo(x + 4.2, cy + dy);
+        ctx.moveTo(x + 6.5, cy + dy);
+        ctx.lineTo(x + 13, cy + dy);
+        ctx.stroke();
+      }
+      break;
+    }
+    case UITypes.Attachment: {
+      // Crisp monochrome paperclip vector (zero system emoji!)
+      ctx.beginPath();
+      ctx.moveTo(x + 10.6, cy - 2.6);
+      ctx.lineTo(x + 5.6, cy + 2.4);
+      ctx.arc(x + 4.6, cy + 1.4, 1.4, Math.PI * 0.25, Math.PI * 1.25);
+      ctx.lineTo(x + 9.2, cy - 4.2);
+      ctx.arc(x + 10.8, cy - 2.6, 2.3, Math.PI * 1.25, Math.PI * 0.25);
+      ctx.lineTo(x + 6.2, cy + 4.2);
+      ctx.arc(x + 4.1, cy + 2.1, 3.0, Math.PI * 0.25, Math.PI * 1.25);
+      ctx.lineTo(x + 7.2, cy - 3.2);
+      ctx.stroke();
+      break;
+    }
+    case UITypes.Checkbox: {
+      drawRoundedRect(ctx, x + 1.5, cy - 5.5, 11, 11, 2.5);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + 4.2, cy + 0.2);
+      ctx.lineTo(x + 6.3, cy + 2.3);
+      ctx.lineTo(x + 10.0, cy - 2.2);
+      ctx.stroke();
+      break;
+    }
     case UITypes.Date:
     case UITypes.DateTime:
     case UITypes.CreatedTime:
-    case UITypes.LastModifiedTime: return '◷';
-    case UITypes.Duration: return '⏱';
-    case UITypes.Email: return '@';
-    case UITypes.PhoneNumber: return '☎';
-    case UITypes.URL: return '↗';
-    case UITypes.Rating: return '★';
-    case UITypes.Attachment: return '📎';
-    case UITypes.LinkToAnotherRecord: return '⇄';
-    case UITypes.Lookup: return '⌖';
-    case UITypes.Rollup: return 'Σ';
-    case UITypes.Formula: return 'ƒ';
+    case UITypes.LastModifiedTime:
+    case UITypes.Year: {
+      drawRoundedRect(ctx, x + 1.5, cy - 4.8, 11, 10.2, 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + 1.5, cy - 1.5);
+      ctx.lineTo(x + 12.5, cy - 1.5);
+      ctx.moveTo(x + 4.5, cy - 6.3);
+      ctx.lineTo(x + 4.5, cy - 3.8);
+      ctx.moveTo(x + 9.5, cy - 6.3);
+      ctx.lineTo(x + 9.5, cy - 3.8);
+      ctx.stroke();
+      break;
+    }
+    case UITypes.Duration:
+    case UITypes.Time: {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5.8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 3.2);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx + 2.6, cy + 1.5);
+      ctx.stroke();
+      break;
+    }
     case UITypes.User:
     case UITypes.CreatedBy:
-    case UITypes.LastModifiedBy: return '☺';
-    case UITypes.GeoData: return '⌖';
+    case UITypes.LastModifiedBy: {
+      ctx.beginPath();
+      ctx.arc(cx, cy - 2.4, 2.4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy + 5.8, 4.8, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+      break;
+    }
+    case UITypes.LongText: {
+      for (const [dy, len] of [[-3.5, 11], [0, 11], [3.5, 7]] as const) {
+        ctx.beginPath();
+        ctx.moveTo(x + 1.5, cy + dy);
+        ctx.lineTo(x + 1.5 + len, cy + dy);
+        ctx.stroke();
+      }
+      break;
+    }
+    case UITypes.URL: {
+      ctx.beginPath();
+      ctx.moveTo(x + 5.5, cy + 1.5);
+      ctx.lineTo(x + 8.5, cy - 1.5);
+      ctx.stroke();
+      drawRoundedRect(ctx, x + 1.5, cy - 1.5, 6.2, 6.2, 2.5);
+      ctx.stroke();
+      drawRoundedRect(ctx, x + 6.3, cy - 4.7, 6.2, 6.2, 2.5);
+      ctx.stroke();
+      break;
+    }
+    case UITypes.PhoneNumber: {
+      ctx.beginPath();
+      ctx.moveTo(x + 3.5, cy - 4.5);
+      ctx.lineTo(x + 5.5, cy - 4.5);
+      ctx.lineTo(x + 6.2, cy - 1.8);
+      ctx.lineTo(x + 4.8, cy - 0.6);
+      ctx.quadraticCurveTo(x + 5.6, cy + 1.8, x + 8.0, cy + 2.6);
+      ctx.lineTo(x + 9.2, cy + 1.2);
+      ctx.lineTo(x + 11.8, cy + 2.0);
+      ctx.lineTo(x + 11.8, cy + 4.2);
+      ctx.quadraticCurveTo(x + 4.2, cy + 5.0, x + 3.5, cy - 4.5);
+      ctx.stroke();
+      break;
+    }
+    case UITypes.Email: {
+      drawRoundedRect(ctx, x + 1.5, cy - 4.4, 11, 8.8, 1.8);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + 2.2, cy - 3.6);
+      ctx.lineTo(cx, cy + 0.6);
+      ctx.lineTo(x + 11.8, cy - 3.6);
+      ctx.stroke();
+      break;
+    }
+    case UITypes.Rating: {
+      ctx.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const aOuter = ((i * 72 - 90) * Math.PI) / 180;
+        const aInner = (((i * 72 + 36) - 90) * Math.PI) / 180;
+        const ox = cx + Math.cos(aOuter) * 5.6;
+        const oy = cy + Math.sin(aOuter) * 5.6;
+        const ix = cx + Math.cos(aInner) * 2.4;
+        const iy = cy + Math.sin(aInner) * 2.4;
+        if (i === 0) ctx.moveTo(ox, oy);
+        else ctx.lineTo(ox, oy);
+        ctx.lineTo(ix, iy);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      break;
+    }
+    case UITypes.LinkToAnotherRecord: {
+      ctx.beginPath();
+      ctx.moveTo(x + 2, cy - 2);
+      ctx.lineTo(x + 12, cy - 2);
+      ctx.moveTo(x + 9.5, cy - 4.5);
+      ctx.lineTo(x + 12, cy - 2);
+      ctx.lineTo(x + 9.5, cy + 0.5);
+      ctx.moveTo(x + 12, cy + 2.5);
+      ctx.lineTo(x + 2, cy + 2.5);
+      ctx.moveTo(x + 4.5, cy);
+      ctx.lineTo(x + 2, cy + 2.5);
+      ctx.lineTo(x + 4.5, cy + 5);
+      ctx.stroke();
+      break;
+    }
+    case UITypes.Number:
+    case UITypes.Decimal:
+    case UITypes.AutoNumber:
+    case UITypes.Count: {
+      ctx.font = '600 13.5px Inter, system-ui, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('#', x + 3, cy + 0.5);
+      break;
+    }
+    case UITypes.Currency: {
+      ctx.font = '600 13.5px Inter, system-ui, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('$', x + 3.5, cy + 0.5);
+      break;
+    }
+    case UITypes.Percent: {
+      ctx.font = '600 12.5px Inter, system-ui, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('%', x + 2, cy + 0.5);
+      break;
+    }
+    case UITypes.Formula:
+    case UITypes.Rollup: {
+      ctx.font = 'italic 600 14px Georgia, serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(uidt === UITypes.Rollup ? 'Σ' : 'ƒ', x + 3, cy + 0.5);
+      break;
+    }
+    case UITypes.Lookup: {
+      ctx.beginPath();
+      ctx.arc(x + 6, cy - 1, 4.2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + 9.2, cy + 2.2);
+      ctx.lineTo(x + 12.2, cy + 5.2);
+      ctx.stroke();
+      break;
+    }
     case UITypes.Barcode:
-    case UITypes.QrCode: return '▦';
-    case UITypes.Button: return '▶';
-    case UITypes.Colour: return '●';
-    case UITypes.JSON: return '{}';
-    default: return 'A';
+    case UITypes.QrCode: {
+      for (const [dx, lw] of [[2, 1.5], [5, 1], [7.5, 2], [10.8, 1.2]] as const) {
+        ctx.lineWidth = lw;
+        ctx.beginPath();
+        ctx.moveTo(x + dx, cy - 4.5);
+        ctx.lineTo(x + dx, cy + 4.5);
+        ctx.stroke();
+      }
+      break;
+    }
+    case UITypes.Button: {
+      drawRoundedRect(ctx, x + 1.5, cy - 4.2, 11, 8.4, 2.5);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + 5.6, cy - 2);
+      ctx.lineTo(x + 9.0, cy);
+      ctx.lineTo(x + 5.6, cy + 2);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case UITypes.JSON: {
+      ctx.font = '600 12px monospace';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('{}', x + 0.5, cy + 0.5);
+      break;
+    }
+    default: {
+      // SingleLineText / default crisp 'A'
+      ctx.font = '600 13.5px Inter, system-ui, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('A', x + 2.5, cy + 0.5);
+      break;
+    }
   }
+  ctx.restore();
 }
 
 export const ADD_COL_WIDTH = 96;
@@ -790,7 +1006,7 @@ function drawLinkifiedCanvasText(
   ctx.font = '400 13.5px Inter, system-ui, sans-serif';
   ctx.textBaseline = 'middle';
 
-  const isDarkTheme = theme.canvasBg !== '#ffffff';
+  const isDarkTheme = theme.rowBg.includes('29, 31, 37');
   const blueColor = isDarkTheme ? '#60A5FA' : '#166EE1';
   const idleUnderlineColor = isDarkTheme ? 'rgba(226, 232, 240, 0.55)' : 'rgba(17, 24, 39, 0.45)';
 
@@ -855,6 +1071,7 @@ function drawLinkifiedCanvasText(
 export function getRowHeightForItem(item: GridRenderRow, recordRowHeight: number): number {
   if (item.kind === 'group') return 44;
   if (item.kind === 'group-add') return 32;
+  if (item.kind === 'table-add') return 36;
   if (item.kind === 'group-spacer') return 12;
   return recordRowHeight;
 }
@@ -943,10 +1160,22 @@ export function renderGridCanvas(ctx: CanvasRenderingContext2D, state: GridRende
   const groupSpacerBg = isDarkTheme ? '#0F141B' : '#F2F4F7';
   const groupHeaderFill = isDarkTheme ? '#161C24' : '#F8FAFC';
 
-  const selMinRow = selectionRange ? Math.min(selectionRange.start.row, selectionRange.end.row) : -1;
-  const selMaxRow = selectionRange ? Math.max(selectionRange.start.row, selectionRange.end.row) : -1;
-  const selMinCol = selectionRange ? Math.min(selectionRange.start.col, selectionRange.end.col) : -1;
-  const selMaxCol = selectionRange ? Math.max(selectionRange.start.col, selectionRange.end.col) : -1;
+  const allSelectionRanges: Array<{ r0: number; r1: number; c0: number; c1: number; isMulti: boolean }> = [];
+  const rawRanges = [
+    ...(state.extraSelectionRanges || []),
+    ...(selectionRange ? [selectionRange] : []),
+  ];
+  for (const rg of rawRanges) {
+    const r0 = Math.min(rg.start.row, rg.end.row);
+    const r1 = Math.max(rg.start.row, rg.end.row);
+    const c0 = Math.min(rg.start.col, rg.end.col);
+    const c1 = Math.max(rg.start.col, rg.end.col);
+    allSelectionRanges.push({ r0, r1, c0, c1, isMulti: r0 !== r1 || c0 !== c1 || rawRanges.length > 1 });
+  }
+  const isCellInSelectionRange = (r: number, c: number) =>
+    allSelectionRanges.some((rg) => rg.isMulti && r >= rg.r0 && r <= rg.r1 && c >= rg.c0 && c <= rg.c1);
+  const isColSelected = (c: number) =>
+    Boolean(state.selectedColIndices?.has(c) || state.selectedColIdx === c);
 
   // Helper to draw a subset of columns (either scrollable or frozen)
   const drawDataCells = (
@@ -964,16 +1193,15 @@ export function renderGridCanvas(ctx: CanvasRenderingContext2D, state: GridRende
       const item: GridRenderRow = rows[r];
       const ry = headerHeight + rowTops[r] - scrollY;
 
-      if (item.kind === 'group' || item.kind === 'group-add' || item.kind === 'group-spacer') {
+      if (item.kind !== 'record') {
         continue;
       }
 
       const rec = item.record;
       const recId = String(rec.id);
-      const rColor = rowColors[recId];
       const isHovered = r === hoverRowIdx;
       const isActiveRow = activeCell?.row === r;
-      const rowFill = rColor || (isActiveRow ? theme.selectionBg : isHovered ? theme.hoverBg : theme.rowBg);
+      const rowFill = isActiveRow ? theme.selectionBg : isHovered ? theme.hoverBg : theme.rowBg;
 
       const isDarkSurface = theme.rowBg.includes('29, 31, 37');
 
@@ -982,16 +1210,15 @@ export function renderGridCanvas(ctx: CanvasRenderingContext2D, state: GridRende
         if (cx + col.width < clipX || cx > clipX + clipW) continue;
 
         const cColor = cellColors[recId]?.[col.field.title];
-        const customTint = cColor || rColor;
-        const hasCustomTint = Boolean(customTint);
+        const hasCustomTint = Boolean(cColor);
 
         if (hasCustomTint && isDarkSurface) {
-          // Cohesive Dark Mode row/cell tinting: dark surface + subtle translucent hue
+          // Cohesive Dark Mode cell tinting: dark surface + subtle translucent hue
           ctx.fillStyle = isActiveRow ? theme.selectionBg : isHovered ? theme.hoverBg : theme.rowBg;
           ctx.fillRect(cx, ry, col.width, rowHeight);
           ctx.save();
           ctx.globalAlpha = 0.2;
-          ctx.fillStyle = customTint!;
+          ctx.fillStyle = cColor!;
           ctx.fillRect(cx, ry, col.width, rowHeight);
           ctx.restore();
         } else {
@@ -999,9 +1226,15 @@ export function renderGridCanvas(ctx: CanvasRenderingContext2D, state: GridRende
           ctx.fillRect(cx, ry, col.width, rowHeight);
         }
 
-        // Selection range tint
-        if (r >= selMinRow && r <= selMaxRow && idx >= selMinCol && idx <= selMaxCol) {
-          ctx.fillStyle = theme.selectionBg;
+        // Multi-row checked highlight
+        if (selectedRowIds.has(recId)) {
+          ctx.fillStyle = isDarkSurface ? 'rgba(59, 130, 246, 0.18)' : 'rgba(37, 99, 235, 0.08)';
+          ctx.fillRect(cx, ry, col.width, rowHeight);
+        }
+
+        // Multi-cell rectangular range tint (#2563EB at 10% alpha)
+        if (isCellInSelectionRange(r, idx)) {
+          ctx.fillStyle = isDarkSurface ? 'rgba(59, 130, 246, 0.22)' : 'rgba(37, 99, 235, 0.10)';
           ctx.fillRect(cx, ry, col.width, rowHeight);
         }
 
@@ -1020,8 +1253,8 @@ export function renderGridCanvas(ctx: CanvasRenderingContext2D, state: GridRende
         }
 
         // Cell value — in Light Mode pastel tints use crisp dark ink; in Dark Mode translucent tint keeps light ink
-        if (state.selectedColIdx === idx) {
-          ctx.fillStyle = isDarkSurface ? 'rgba(22, 110, 225, 0.16)' : 'rgba(22, 110, 225, 0.08)';
+        if (isColSelected(idx)) {
+          ctx.fillStyle = isDarkSurface ? 'rgba(59, 130, 246, 0.18)' : 'rgba(37, 99, 235, 0.08)';
           ctx.fillRect(cx, ry, col.width, rowHeight);
         }
         const isInteractiveCell =
@@ -1086,8 +1319,30 @@ export function renderGridCanvas(ctx: CanvasRenderingContext2D, state: GridRende
           }
         }
 
-        // Active Cell Border + Drag-Fill Handle
+        // Active Cell Border + Dropdown Chevron (for Select/User) + Drag-Fill Handle
         if (activeCell && activeCell.row === r && activeCell.col === idx) {
+          if (
+            col.field.uidt === UITypes.SingleSelect ||
+            col.field.uidt === UITypes.MultiSelect ||
+            col.field.uidt === UITypes.User
+          ) {
+            // Crisp right-aligned dropdown chevron inside focused cell
+            const chevX = cx + col.width - 14;
+            const chevY = ry + rowHeight / 2;
+            ctx.save();
+            ctx.fillStyle = theme.rowBg;
+            ctx.fillRect(cx + col.width - 24, ry + 2, 22, rowHeight - 4);
+            ctx.strokeStyle = theme.textMuted;
+            ctx.lineWidth = 1.6;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            ctx.moveTo(chevX - 3.5, chevY - 1.5);
+            ctx.lineTo(chevX, chevY + 2.2);
+            ctx.lineTo(chevX + 3.5, chevY - 1.5);
+            ctx.stroke();
+            ctx.restore();
+          }
           ctx.strokeStyle = theme.primary;
           ctx.lineWidth = 2;
           ctx.strokeRect(cx + 1, ry + 1, col.width - 2, rowHeight - 2);
@@ -1097,6 +1352,29 @@ export function renderGridCanvas(ctx: CanvasRenderingContext2D, state: GridRende
         }
       }
     }
+    // Draw crisp #2563EB outer bounding border for multi-cell selection ranges
+    for (const rg of allSelectionRanges) {
+      if (!rg.isMulti) continue;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      for (const { col, idx, left } of colSlice) {
+        if (idx >= rg.c0 && idx <= rg.c1) {
+          const cx = left - offsetX;
+          if (cx < minX) minX = cx;
+          if (cx + col.width > maxX) maxX = cx + col.width;
+        }
+      }
+      if (!Number.isFinite(minX) || maxX <= minX) continue;
+      const topY = headerHeight + (rowTops[rg.r0] ?? 0) - scrollY;
+      const botY = headerHeight + (rowTops[rg.r1] ?? 0) + (rowHeights[rg.r1] ?? rowHeight) - scrollY;
+      if (botY <= headerHeight || topY >= headerHeight + bodyHeight) continue;
+      ctx.save();
+      ctx.strokeStyle = '#2563EB';
+      ctx.lineWidth = 1.75;
+      ctx.strokeRect(minX + 0.75, topY + 0.75, maxX - minX - 1.5, botY - topY - 1.5);
+      ctx.restore();
+    }
+
     ctx.restore();
   };
 
@@ -1126,6 +1404,31 @@ export function renderGridCanvas(ctx: CanvasRenderingContext2D, state: GridRende
       ctx.moveTo(0, ry + rh - 0.5);
       ctx.lineTo(width, ry + rh - 0.5);
       ctx.stroke();
+      continue;
+    }
+
+    if (item.kind === 'table-add') {
+      // 36px Airtable-parity inline "+" add-row bar spanning strictly the active columns
+      const isHoveredAdd = r === hoverRowIdx;
+      const tableRightX = Math.max(gutterWidth, Math.min(width, addColLeft - scrollX));
+      ctx.fillStyle = isHoveredAdd ? theme.hoverBg : theme.rowBg;
+      ctx.fillRect(0, ry, tableRightX, rh);
+      ctx.strokeStyle = theme.gridLine;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, ry + rh - 0.5);
+      ctx.lineTo(tableRightX, ry + rh - 0.5);
+      ctx.moveTo(gutterWidth - 0.5, ry);
+      ctx.lineTo(gutterWidth - 0.5, ry + rh);
+      ctx.moveTo(tableRightX - 0.5, ry);
+      ctx.lineTo(tableRightX - 0.5, ry + rh);
+      ctx.stroke();
+
+      const cy = ry + rh / 2;
+      ctx.fillStyle = isHoveredAdd ? theme.primary : theme.textMuted;
+      ctx.font = '500 18px Inter, system-ui, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('+', 16, cy + 0.5);
       continue;
     }
 
@@ -1221,10 +1524,17 @@ export function renderGridCanvas(ctx: CanvasRenderingContext2D, state: GridRende
 
     // Standard Record Gutter
     const recId = String(item.record.id);
+    const rColor = rowColors[recId];
     const isChecked = selectedRowIds.has(recId);
     const isHovered = r === hoverRowIdx;
     ctx.fillStyle = isHovered ? theme.hoverBg : theme.rowBg;
     ctx.fillRect(0, ry, gutterWidth, rowHeight);
+
+    // Airtable-exact 4px vertical conditional row-color strip on left edge (zero overlap with grip/checkbox/index)
+    if (rColor) {
+      ctx.fillStyle = rColor;
+      ctx.fillRect(0, ry, 4, rowHeight - 1);
+    }
 
     ctx.strokeStyle = theme.gridLine;
     ctx.lineWidth = 1;
@@ -1290,8 +1600,12 @@ export function renderGridCanvas(ctx: CanvasRenderingContext2D, state: GridRende
     ctx.beginPath();
     ctx.rect(clipX, 0, clipW, headerHeight);
     ctx.clip();
-    ctx.fillStyle = theme.headerBg;
-    ctx.fillRect(clipX, 0, clipW, headerHeight);
+    // End header background cleanly right after "+ Add Field" cell so empty right canvas stays #F6F7F9
+    const headerMaxX = offsetX === scrollX ? Math.min(clipX + clipW, addColLeft - offsetX + ADD_COL_WIDTH) : clipX + clipW;
+    if (headerMaxX > clipX) {
+      ctx.fillStyle = theme.headerBg;
+      ctx.fillRect(clipX, 0, headerMaxX - clipX, headerHeight);
+    }
 
     for (const { col, idx, left } of colSlice) {
       const cx = left - offsetX;
@@ -1299,17 +1613,15 @@ export function renderGridCanvas(ctx: CanvasRenderingContext2D, state: GridRende
 
       ctx.fillStyle = theme.headerBg;
       ctx.fillRect(cx, 0, col.width, headerHeight);
-      if (state.selectedColIdx === idx) {
-        const isDarkHeader = theme.canvasBg !== '#ffffff';
-        ctx.fillStyle = isDarkHeader ? 'rgba(22, 110, 225, 0.22)' : 'rgba(22, 110, 225, 0.10)';
+      if (isColSelected(idx)) {
+        const isDarkHeader = theme.rowBg.includes('29, 31, 37');
+        ctx.fillStyle = isDarkHeader ? 'rgba(59, 130, 246, 0.24)' : 'rgba(37, 99, 235, 0.14)';
         ctx.fillRect(cx, 0, col.width, headerHeight);
+        ctx.fillStyle = '#2563EB';
+        ctx.fillRect(cx, 0, col.width, 2.5);
       }
 
-      const glyph = getFieldTypeGlyph(col.field.uidt);
-      ctx.fillStyle = theme.textMuted;
-      ctx.font = '600 15px Inter, system-ui, sans-serif';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(glyph, cx + 10, headerHeight / 2 + 0.5);
+      drawFieldHeaderIcon(ctx, col.field.uidt, cx + 10, headerHeight / 2, theme.textMuted);
 
       const hasDesc = Boolean(col.field.description && String(col.field.description).trim());
       const hasAiAgent = Boolean(
@@ -1396,19 +1708,41 @@ export function renderGridCanvas(ctx: CanvasRenderingContext2D, state: GridRende
   drawHeaderCells(scrollCols, scrollX, frozenWidth, Math.max(0, width - frozenWidth));
   drawHeaderCells(frozenCols, 0, gutterWidth, Math.max(0, frozenWidth - gutterWidth));
 
-  // Header gutter cell (#)
+  // Header gutter cell with Select-All checkbox
   ctx.fillStyle = theme.headerBg;
   ctx.fillRect(0, 0, gutterWidth, headerHeight);
-  ctx.fillStyle = theme.textMuted;
-  ctx.font = '600 12px Inter, system-ui, sans-serif';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('#', 16, headerHeight / 2);
+  const visibleRecordCount = rows.filter((r) => r.kind === 'record').length;
+  const allRowsSelected = visibleRecordCount > 0 && selectedRowIds.size >= visibleRecordCount;
+  const someRowsSelected = selectedRowIds.size > 0 && !allRowsSelected;
+  const hCbY = Math.round(headerHeight / 2 - 7);
+  drawRoundedRect(ctx, 22, hCbY, 14, 14, 3);
+  if (allRowsSelected || someRowsSelected) {
+    ctx.fillStyle = '#2563EB';
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    if (allRowsSelected) {
+      ctx.moveTo(25, hCbY + 7);
+      ctx.lineTo(28, hCbY + 10);
+      ctx.lineTo(33, hCbY + 4);
+    } else {
+      ctx.moveTo(25.5, hCbY + 7);
+      ctx.lineTo(32.5, hCbY + 7);
+    }
+    ctx.stroke();
+  } else {
+    ctx.strokeStyle = theme.textMuted;
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+  }
+  const headerEndX = Math.max(gutterWidth, Math.min(width, addColLeft - scrollX + ADD_COL_WIDTH));
   ctx.strokeStyle = theme.gridLine;
   ctx.beginPath();
   ctx.moveTo(gutterWidth - 0.5, 0);
   ctx.lineTo(gutterWidth - 0.5, headerHeight);
   ctx.moveTo(0, headerHeight - 0.5);
-  ctx.lineTo(width, headerHeight - 0.5);
+  ctx.lineTo(headerEndX, headerHeight - 0.5);
   ctx.stroke();
 
   // Frozen column divider + subtle drop shadow when horizontally scrolled (scrollX > 0)
@@ -1494,14 +1828,22 @@ export function renderGridCanvas(ctx: CanvasRenderingContext2D, state: GridRende
   ctx.stroke();
 
   if (state.selectedRowIds.size === 0) {
+    const recText = `${totalRecords.toLocaleString()} ${state.recordsLabel || 'records'}`;
     ctx.fillStyle = theme.textMuted;
     ctx.font = '500 13px Inter, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
-    ctx.fillText(
-      `${totalRecords.toLocaleString()} ${state.recordsLabel || 'records'}`,
-      12,
-      fy + footerHeight / 2,
-    );
+    ctx.fillText(recText, 12, fy + footerHeight / 2);
+
+    if (state.selectionStatusText) {
+      const recW = ctx.measureText(recText).width;
+      const sep = '  ·  ';
+      ctx.fillStyle = theme.textMuted;
+      ctx.fillText(sep, 12 + recW, fy + footerHeight / 2);
+      const sepW = ctx.measureText(sep).width;
+      ctx.fillStyle = '#2563EB';
+      ctx.font = '600 12.5px Inter, system-ui, sans-serif';
+      ctx.fillText(state.selectionStatusText, 12 + recW + sepW, fy + footerHeight / 2);
+    }
   }
 
   // Per-column footer aggregations (interactive clickable cells aligned with each column)

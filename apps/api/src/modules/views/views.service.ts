@@ -147,15 +147,25 @@ export class ViewsService {
       meta_json?: Record<string, any>;
     },
   ) {
-    // Allow unlocking a locked view when lock_type is explicitly changing
+    // Allow locking/unlocking (with optional lockReason in meta_json) or moving between view sections even when locked
     const isLockToggleOnly =
       dto.lock_type !== undefined &&
       dto.title === undefined &&
       dto.row_height === undefined &&
-      dto.meta_json === undefined &&
       dto.folder_id === undefined;
 
-    const { view, table } = await this.getViewAuthorized(viewId, userId, !isLockToggleOnly);
+    const isFolderMoveOnly =
+      dto.folder_id !== undefined &&
+      dto.title === undefined &&
+      dto.row_height === undefined &&
+      dto.meta_json === undefined &&
+      dto.lock_type === undefined;
+
+    const { view, table } = await this.getViewAuthorized(
+      viewId,
+      userId,
+      !(isLockToggleOnly || isFolderMoveOnly),
+    );
 
     const patch: Record<string, any> = { updated_at: new Date() };
     if (dto.title !== undefined) patch.title = dto.title.trim();
@@ -373,7 +383,11 @@ export class ViewsService {
     return created;
   }
 
-  async updateViewFolder(folderId: string, userId: string, dto: { title?: string; order_index?: number }) {
+  async updateViewFolder(
+    folderId: string,
+    userId: string,
+    dto: { title?: string; order_index?: number; is_collapsed?: boolean },
+  ) {
     const existing = await this.db.meta('view_folders').where({ id: folderId }).first();
     if (!existing) throw new NotFoundException('View folder not found');
     await this.getTableAuthorized(existing.table_id, userId);
@@ -381,6 +395,7 @@ export class ViewsService {
     const patch: Record<string, any> = {};
     if (dto.title !== undefined) patch.title = dto.title.trim();
     if (dto.order_index !== undefined) patch.order_index = dto.order_index;
+    if (dto.is_collapsed !== undefined) patch.is_collapsed = Boolean(dto.is_collapsed);
 
     const [updated] = await this.db
       .meta('view_folders')

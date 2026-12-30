@@ -137,6 +137,7 @@
     >
       <TimelineView
         :view-id="activePage.id"
+        :table-id="activePage.source_table_id || undefined"
         :fields="fields"
         :records="processedRecords"
         :view-meta="activePage.config_json || {}"

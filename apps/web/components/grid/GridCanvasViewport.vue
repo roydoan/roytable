@@ -3,6 +3,10 @@
     ref="containerRef"
     class="nc-grid-wrapper relative flex-1 min-h-0 overflow-hidden select-none outline-none"
     tabindex="0"
+    :data-selected-cells="selectedCellCount"
+    :data-selected-rows="selectedRowIds.size"
+    :data-selected-cols="selectedColIndices.size"
+    :data-selection-status="selectionStatusText"
     @keydown="onKeydown"
     @paste="onPaste"
     @wheel.prevent="onWheel"
@@ -40,6 +44,52 @@
       }"
     >
       {{ canvasTooltip }}
+    </div>
+
+    <!-- Airtable-Style Inline Locked Field Cell Popover -->
+    <div
+      v-if="lockedCellNotice"
+      class="nc-locked-cell-popover absolute z-40 max-w-[310px] px-3 py-2 rounded-[6px] border shadow-lg flex items-start gap-2 text-[12px]"
+      :style="{
+        left: `${lockedCellNotice.x}px`,
+        top: `${lockedCellNotice.y}px`,
+        backgroundColor: 'var(--nc-bg-elevated)',
+        borderColor: 'var(--nc-border-default)',
+        color: 'var(--nc-text-primary)',
+      }"
+      data-testid="grid-locked-cell-popover"
+      @mousedown.stop
+    >
+      <span
+        class="w-5 h-5 rounded-full shrink-0 flex items-center justify-center text-[11px] mt-0.5"
+        style="background: #fef2f2; color: #b91c1c"
+      >
+        🔒
+      </span>
+      <div class="space-y-1 min-w-0">
+        <div class="leading-snug">{{ $t('fieldLock.cellPopoverMessage') }}</div>
+        <div class="flex items-center gap-3">
+          <button
+            type="button"
+            class="border-0 bg-transparent p-0 text-[11.5px] font-medium hover:underline cursor-pointer"
+            style="color: #166ee1"
+            data-testid="grid-locked-cell-unlock-btn"
+            @click="
+              $emit('unlock-field', lockedCellNotice.field);
+              lockedCellNotice = null;
+            "
+          >
+            {{ $t('fieldLock.unlockNow') }}
+          </button>
+          <button
+            type="button"
+            class="border-0 bg-transparent p-0 text-[11.5px] opacity-60 hover:opacity-100 cursor-pointer"
+            @click="lockedCellNotice = null"
+          >
+            {{ $t('common.close') }}
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Multi-row Selection Counter & Quick Action Bar in Grid Footer (P0-5, P2-5, Fix 3 opaque surface) -->
@@ -158,7 +208,7 @@ import { getCellScreenRect, hitTestGrid } from './GridHitTester';
 import {
   GridUndoStack,
   parseTsvMatrix,
-  serializeRangeToTsv,
+  serializeSelectionToTsv,
 } from './GridInteractionController';
 import {
   ADD_COL_WIDTH,
@@ -237,6 +287,9 @@ const emit = defineEmits<{
   (e: 'bulk-edit-rows', rowIds: string[]): void;
   (e: 'export-selected-rows', rowIds: string[], format: 'csv' | 'json'): void;
   (e: 'group-add-record', payload: { fieldTitle: string; value: any }): void;
+  (e: 'add-record'): void;
+  (e: 'quick-add-row', payload: { colIdx: number; afterRowIdx: number; groupFieldTitle?: string; groupValue?: any }): void;
+  (e: 'unlock-field', field: FieldDto): void;
 }>();
 
 const authStore = useAuthStore();
@@ -262,10 +315,14 @@ const hoverLink = ref<{ row: number; col: number; href: string } | null>(null);
 const canvasTooltip = ref('');
 const headerTooltipPos = ref<{ x: number; y: number } | null>(null);
 const selectedColIdx = ref<number | null>(null);
+const selectedColIndices = ref<Set<number>>(new Set());
+const colAnchorIdx = ref<number | null>(null);
+const rowAnchorIdx = ref<number | null>(null);
 const canvasCursor = ref('default');
 
 const activeCell = ref<GridCellCoord | null>(null);
 const selectionRange = ref<GridSelectionRange | null>(null);
+const extraSelectionRanges = ref<GridSelectionRange[]>([]);
 const selectedRowIds = ref<Set<string>>(new Set());
 const collapsedGroups = ref<Record<string, boolean>>({});
 const localWidths = ref<Record<string, number>>({});
@@ -365,11 +422,15 @@ const renderRows = computed<GridRenderRow[]>(() => {
     return out;
   }
 
-  return props.records.map((rec, idx) => ({
+  const flatRows: GridRenderRow[] = props.records.map((rec, idx) => ({
     kind: 'record' as const,
     recordIndex: idx,
     record: rec,
   }));
+  if (!props.readOnly) {
+    flatRows.push({ kind: 'table-add' });
+  }
+  return flatRows;
 });
 
 const layoutMetrics = computed(() => computeColumnLayout(visibleColumns.value, gutterWidth));
@@ -402,6 +463,44 @@ const vThumbTop = computed(() =>
     : 0,
 );
 
+const selectedCellCount = computed(() => {
+  const seen = new Set<string>();
+  const all = [
+    ...extraSelectionRanges.value,
+    ...(selectionRange.value ? [selectionRange.value] : []),
+  ];
+  for (const rg of all) {
+    const r0 = Math.min(rg.start.row, rg.end.row);
+    const r1 = Math.max(rg.start.row, rg.end.row);
+    const c0 = Math.min(rg.start.col, rg.end.col);
+    const c1 = Math.max(rg.start.col, rg.end.col);
+    for (let r = r0; r <= r1; r++) {
+      if (renderRows.value[r]?.kind !== 'record') continue;
+      for (let c = c0; c <= c1; c++) {
+        seen.add(`${r}:${c}`);
+      }
+    }
+  }
+  return seen.size;
+});
+
+const selectionStatusText = computed(() => {
+  if (selectedRowIds.value.size > 0) {
+    return selectedRowIds.value.size === 1
+      ? t('grid.selectedCountOne')
+      : t('grid.selectedCount', { count: selectedRowIds.value.size });
+  }
+  if (selectedColIndices.value.size > 0) {
+    return selectedColIndices.value.size === 1
+      ? t('grid.columnSelectedOne')
+      : t('grid.columnsSelected', { count: selectedColIndices.value.size });
+  }
+  if (selectedCellCount.value > 1) {
+    return t('grid.cellsSelected', { count: selectedCellCount.value });
+  }
+  return '';
+});
+
 function buildState(): GridRenderState {
   return {
     width: viewportW.value,
@@ -421,8 +520,11 @@ function buildState(): GridRenderState {
     hoverFooterColIdx: hoverFooterColIdx.value,
     hoverLink: hoverLink.value,
     selectedColIdx: selectedColIdx.value,
+    selectedColIndices: selectedColIndices.value,
     activeCell: activeCell.value,
     selectionRange: selectionRange.value,
+    extraSelectionRanges: extraSelectionRanges.value,
+    selectionStatusText: selectionStatusText.value,
     rowColors: props.rowColors || {},
     cellColors: props.cellColors || {},
     findMatchCellSet: uiStore.findMatchCellSet,
@@ -507,11 +609,31 @@ function getLocalXY(e: MouseEvent) {
   return { x: e.clientX - rect.left, y: e.clientY - rect.top };
 }
 
+const lockedCellNotice = ref<{ field: FieldDto; x: number; y: number } | null>(null);
+let lockedNoticeTimer: ReturnType<typeof setTimeout> | null = null;
+
+function showLockedCellPopover(coord: GridCellCoord, field: FieldDto) {
+  const rect = getCellScreenRect(coord.row, coord.col, buildState());
+  const maxX = Math.max(12, viewportW.value - 320);
+  const x = Math.min(maxX, Math.max(12, rect ? rect.x : 80));
+  const y = Math.max(36, rect ? rect.y + rect.height + 4 : 80);
+  lockedCellNotice.value = { field, x, y };
+  if (lockedNoticeTimer) clearTimeout(lockedNoticeTimer);
+  lockedNoticeTimer = setTimeout(() => {
+    lockedCellNotice.value = null;
+  }, 5000);
+}
+
 function startEditing(coord: GridCellCoord, initialText: string | null = null) {
   if (props.readOnly) return;
   const item = renderRows.value[coord.row];
   const col = visibleColumns.value[coord.col];
   if (!item || item.kind !== 'record' || !col) return;
+  if (col.field.options_json?.readOnlyLock?.locked === true) {
+    showLockedCellPopover(coord, col.field);
+    return;
+  }
+  lockedCellNotice.value = null;
   if (
     col.field.is_computed ||
     col.field.is_system ||
@@ -560,7 +682,17 @@ function onEditorLiveChange(val: any) {
   scheduleDraw();
 }
 
-function onEditorCommit(val: any, nextNav?: 'tab' | 'shift-tab') {
+function findEnclosingGroupForRow(rowIdx: number): { fieldTitle: string; value: any } | null {
+  for (let r = rowIdx; r >= 0; r--) {
+    const it = renderRows.value[r];
+    if (it?.kind === 'group') {
+      return { fieldTitle: it.fieldTitle, value: it.value };
+    }
+  }
+  return null;
+}
+
+function onEditorCommit(val: any, nextNav?: 'tab' | 'shift-tab' | 'shift-enter') {
   const coord = editingCell.value;
   editingCell.value = null;
   editingInitialText.value = null;
@@ -569,6 +701,17 @@ function onEditorCommit(val: any, nextNav?: 'tab' | 'shift-tab') {
   const col = visibleColumns.value[coord.col];
   if (item?.kind === 'record' && col) {
     applyCellEdit(item.record, col.field.title, val);
+  }
+  if (nextNav === 'shift-enter' && !props.readOnly) {
+    const grp = findEnclosingGroupForRow(coord.row);
+    emit('quick-add-row', {
+      colIdx: coord.col,
+      afterRowIdx: coord.row,
+      ...(grp ? { groupFieldTitle: grp.fieldTitle, groupValue: grp.value } : {}),
+    });
+    containerRef.value?.focus();
+    scheduleDraw();
+    return;
   }
   if (nextNav === 'tab' && coord.col + 1 < visibleColumns.value.length) {
     activeCell.value = { row: coord.row, col: coord.col + 1 };
@@ -644,12 +787,45 @@ function onMouseDown(e: MouseEvent) {
     return;
   }
 
+  if (hit.region === 'header-select-all') {
+    editingCell.value = null;
+    const allRecIds = renderRows.value
+      .filter((r): r is Extract<GridRenderRow, { kind: 'record' }> => r.kind === 'record')
+      .map((r) => String(r.record.id));
+    if (allRecIds.length > 0 && selectedRowIds.value.size >= allRecIds.length) {
+      selectedRowIds.value = new Set();
+    } else {
+      selectedRowIds.value = new Set(allRecIds);
+    }
+    rowAnchorIdx.value = null;
+    scheduleDraw();
+    return;
+  }
+
   if (hit.region === 'header' && hit.colIdx !== -1) {
     editingCell.value = null;
     const col = visibleColumns.value[hit.colIdx];
-    selectedColIdx.value = selectedColIdx.value === hit.colIdx ? null : hit.colIdx;
-    // Begin non-primary column reorder drag tracking
-    if (col && !col.frozen && hit.colIdx > 0) {
+    const isMod = e.ctrlKey || e.metaKey;
+    const nextCols = new Set(selectedColIndices.value);
+    if (e.shiftKey && colAnchorIdx.value !== null) {
+      const c0 = Math.min(colAnchorIdx.value, hit.colIdx);
+      const c1 = Math.max(colAnchorIdx.value, hit.colIdx);
+      nextCols.clear();
+      for (let c = c0; c <= c1; c++) nextCols.add(c);
+    } else if (isMod) {
+      if (nextCols.has(hit.colIdx)) nextCols.delete(hit.colIdx);
+      else nextCols.add(hit.colIdx);
+      colAnchorIdx.value = hit.colIdx;
+    } else {
+      nextCols.clear();
+      nextCols.add(hit.colIdx);
+      colAnchorIdx.value = hit.colIdx;
+    }
+    selectedColIndices.value = nextCols;
+    selectedColIdx.value = nextCols.size > 0 ? hit.colIdx : null;
+    extraSelectionRanges.value = [];
+    // Begin non-primary column reorder drag tracking (single unmodified click)
+    if (!e.shiftKey && !isMod && col && !col.frozen && hit.colIdx > 0) {
       draggingColIdx = hit.colIdx;
       draggingColStartX = e.clientX;
       draggingColMoved = false;
@@ -659,10 +835,17 @@ function onMouseDown(e: MouseEvent) {
   }
 
   selectedColIdx.value = null;
+  selectedColIndices.value = new Set();
+  colAnchorIdx.value = null;
 
   if (hit.region === 'gutter-drag' && hit.rowIdx !== -1) {
     const item = renderRows.value[hit.rowIdx];
     if (item?.kind === 'record') {
+      if (e.shiftKey || e.ctrlKey || e.metaKey) {
+        toggleRowSelectionAt(hit.rowIdx, e.shiftKey, e.ctrlKey || e.metaKey);
+        scheduleDraw();
+        return;
+      }
       draggingRowIdx = hit.rowIdx;
       rowDragDropY.value = y;
       canvasCursor.value = 'grabbing';
@@ -679,6 +862,11 @@ function onMouseDown(e: MouseEvent) {
     return;
   }
 
+  if (hit.region === 'table-add') {
+    if (!props.readOnly) emit('add-record');
+    return;
+  }
+
   if (hit.region === 'group-header') {
     const item = renderRows.value[hit.rowIdx];
     if (item?.kind === 'group') {
@@ -692,15 +880,8 @@ function onMouseDown(e: MouseEvent) {
   }
 
   if (hit.region === 'gutter-check') {
-    const item = renderRows.value[hit.rowIdx];
-    if (item?.kind === 'record') {
-      const id = String(item.record.id);
-      const next = new Set(selectedRowIds.value);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      selectedRowIds.value = next;
-      scheduleDraw();
-    }
+    toggleRowSelectionAt(hit.rowIdx, e.shiftKey, e.ctrlKey || e.metaKey);
+    scheduleDraw();
     return;
   }
 
@@ -719,15 +900,40 @@ function onMouseDown(e: MouseEvent) {
 
   if (hit.region === 'cell') {
     const linkHit = findLinkHitAt(x, y);
+    const isMod = e.ctrlKey || e.metaKey;
     const wasSameCell =
-      activeCell.value?.row === hit.rowIdx && activeCell.value?.col === hit.colIdx;
+      !e.shiftKey &&
+      !isMod &&
+      activeCell.value?.row === hit.rowIdx &&
+      activeCell.value?.col === hit.colIdx;
     editingCell.value = null;
     const coord = { row: hit.rowIdx, col: hit.colIdx };
-    activeCell.value = coord;
-    selectionRange.value = e.shiftKey && selectionRange.value
-      ? { start: selectionRange.value.start, end: coord }
-      : { start: coord, end: coord };
-    isSelectingRange = !linkHit;
+    if (e.shiftKey && activeCell.value) {
+      selectionRange.value = { start: activeCell.value, end: coord };
+      extraSelectionRanges.value = [];
+    } else if (isMod) {
+      if (selectionRange.value) {
+        const existingIdx = extraSelectionRanges.value.findIndex(
+          (rg) =>
+            rg.start.row === coord.row &&
+            rg.end.row === coord.row &&
+            rg.start.col === coord.col &&
+            rg.end.col === coord.col,
+        );
+        if (existingIdx >= 0) {
+          extraSelectionRanges.value = extraSelectionRanges.value.filter((_, i) => i !== existingIdx);
+        } else {
+          extraSelectionRanges.value = [...extraSelectionRanges.value, selectionRange.value];
+        }
+      }
+      activeCell.value = coord;
+      selectionRange.value = { start: coord, end: coord };
+    } else {
+      activeCell.value = coord;
+      selectionRange.value = { start: coord, end: coord };
+      extraSelectionRanges.value = [];
+    }
+    isSelectingRange = !linkHit && !e.shiftKey;
 
     const item = renderRows.value[hit.rowIdx];
     const col = visibleColumns.value[hit.colIdx];
@@ -758,8 +964,16 @@ function onMouseDown(e: MouseEvent) {
             applyCellEdit(item.record, col.field.title, currentVal === starIdx ? 0 : starIdx);
           }
         }
-      } else if (wasSameCell && (col.field.uidt === UITypes.SingleSelect || col.field.uidt === UITypes.MultiSelect)) {
-        startEditing(coord);
+      } else if (
+        col.field.uidt === UITypes.SingleSelect ||
+        col.field.uidt === UITypes.MultiSelect ||
+        col.field.uidt === UITypes.User
+      ) {
+        const cellRect = getCellScreenRect(hit.rowIdx, hit.colIdx, buildState());
+        const clickedChevron = cellRect ? x >= cellRect.x + cellRect.width - 26 : false;
+        if (wasSameCell || clickedChevron) {
+          startEditing(coord);
+        }
       }
     }
     scheduleDraw();
@@ -961,9 +1175,62 @@ watch(
   () => scrollToFindMatch(uiStore.activeFindMatch),
 );
 
+function toggleRowSelectionAt(rowIdx: number, isShift: boolean, isMod: boolean) {
+  const item = renderRows.value[rowIdx];
+  if (!item || item.kind !== 'record') return;
+  const next = new Set(selectedRowIds.value);
+  if (isShift && rowAnchorIdx.value !== null) {
+    const r0 = Math.min(rowAnchorIdx.value, rowIdx);
+    const r1 = Math.max(rowAnchorIdx.value, rowIdx);
+    for (let r = r0; r <= r1; r++) {
+      const it = renderRows.value[r];
+      if (it?.kind === 'record') next.add(String(it.record.id));
+    }
+  } else {
+    const id = String(item.record.id);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    rowAnchorIdx.value = rowIdx;
+  }
+  selectedRowIds.value = next;
+  if (!isMod && !isShift) {
+    // Keep anchor synced for subsequent Shift+Click
+    rowAnchorIdx.value = rowIdx;
+  }
+}
+
 function clearSelection() {
   selectedRowIds.value = new Set();
   selectedColIdx.value = null;
+  selectedColIndices.value = new Set();
+  colAnchorIdx.value = null;
+  rowAnchorIdx.value = null;
+  extraSelectionRanges.value = [];
+  if (activeCell.value) {
+    selectionRange.value = { start: activeCell.value, end: activeCell.value };
+  }
+  scheduleDraw();
+}
+
+function focusRowAtCol(recordId: string | number, colIdx: number) {
+  const rowIdx = renderRows.value.findIndex(
+    (r) => r.kind === 'record' && String(r.record.id) === String(recordId),
+  );
+  if (rowIdx === -1) {
+    focusLastRowFirstCell();
+    return;
+  }
+  const safeCol = Math.max(0, Math.min(visibleColumns.value.length - 1, colIdx));
+  const rowTop = rowLayout.value.tops[rowIdx] ?? 0;
+  const rowBot = rowTop + rowHeight.value;
+  if (rowBot > scrollY.value + bodyHeight.value - 8) {
+    scrollY.value = Math.max(0, Math.min(maxScrollY.value, rowBot - bodyHeight.value + 40));
+  } else if (rowTop < scrollY.value + 8) {
+    scrollY.value = Math.max(0, rowTop - 16);
+  }
+  activeCell.value = { row: rowIdx, col: safeCol };
+  selectionRange.value = { start: activeCell.value, end: activeCell.value };
+  containerRef.value?.focus();
   scheduleDraw();
 }
 
@@ -974,6 +1241,7 @@ defineExpose({
   expandAllGroups,
   selectRecordsInGroup,
   focusLastRowFirstCell,
+  focusRowAtCol,
   clearSelection,
 });
 
@@ -1038,7 +1306,9 @@ function onMouseMove(e: MouseEvent) {
     linkHit ||
     hit.region === 'group-header' ||
     hit.region === 'group-add' ||
+    hit.region === 'table-add' ||
     hit.region === 'add-col' ||
+    hit.region === 'header-select-all' ||
     hit.region === 'gutter-expand' ||
     hit.region === 'header-chevron' ||
     (hit.region === 'footer' && hit.colIdx !== -1)
@@ -1204,6 +1474,19 @@ function onDoubleClick(e: MouseEvent) {
     autoFitColumn(hit.colIdx);
     return;
   }
+  if (hit.region === 'header' && hit.colIdx !== -1 && !props.readOnly) {
+    const col = visibleColumns.value[hit.colIdx];
+    const colRect = getCellScreenRect(0, hit.colIdx, buildState());
+    const canvasRect = canvasRef.value?.getBoundingClientRect();
+    if (col) {
+      const anchor =
+        colRect && canvasRect
+          ? { x: canvasRect.left + colRect.x, y: canvasRect.top, width: colRect.width, height: headerHeight.value }
+          : undefined;
+      uiStore.openEditFieldPopover(col.field, anchor);
+    }
+    return;
+  }
   if (hit.region === 'cell') {
     startEditing({ row: hit.rowIdx, col: hit.colIdx });
   }
@@ -1309,15 +1592,28 @@ async function onKeydown(e: KeyboardEvent) {
     return;
   }
 
-  // TSV Copy (Ctrl+C)
-  if (isMod && e.key.toLowerCase() === 'c' && selectionRange.value) {
+  // TSV Copy (Ctrl+C) — supports multi-cell range, selected rows, and selected columns
+  if (
+    isMod &&
+    e.key.toLowerCase() === 'c' &&
+    (selectionRange.value || selectedRowIds.value.size > 0 || selectedColIndices.value.size > 0)
+  ) {
     e.preventDefault();
-    const tsv = serializeRangeToTsv(renderRows.value, visibleColumns.value, selectionRange.value);
+    const tsv = serializeSelectionToTsv(renderRows.value, visibleColumns.value, {
+      selectionRange: selectionRange.value,
+      extraSelectionRanges: extraSelectionRanges.value,
+      selectedRowIds: selectedRowIds.value,
+      selectedColIndices: selectedColIndices.value,
+    });
+    if (import.meta.client) {
+      (window as any).__ncLastCopiedTsv = tsv;
+    }
     await navigator.clipboard.writeText(tsv).catch(() => {});
     return;
   }
 
-  // Paste (Ctrl+V): let native paste event run for Attachment cells (clipboard images); keep TSV paste for text cells
+  // Paste (Ctrl+V): let native paste event run for Attachment cells (clipboard images);
+  // scalar paste fills all selected cells in range; matrix paste populates from top-left anchor
   if (isMod && e.key.toLowerCase() === 'v' && activeCell.value) {
     const activeCol = visibleColumns.value[activeCell.value.col];
     if (activeCol?.field.uidt === UITypes.Attachment) {
@@ -1328,21 +1624,62 @@ async function onKeydown(e: KeyboardEvent) {
       const text = await navigator.clipboard.readText();
       const matrix = parseTsvMatrix(text);
       const undoBatch: GridUndoEntry[] = [];
-      matrix.forEach((rowVals, rOff) => {
-        const item = renderRows.value[activeCell.value!.row + rOff];
-        if (!item || item.kind !== 'record') return;
-        rowVals.forEach((cellVal, cOff) => {
-          const col = visibleColumns.value[activeCell.value!.col + cOff];
-          if (!col || col.field.is_computed || col.field.is_system) return;
-          undoBatch.push({
-            rowId: item.record.id,
-            fieldTitle: col.field.title,
-            oldValue: item.record[col.field.title],
-            newValue: cellVal,
+      const isScalar = matrix.length === 1 && matrix[0].length === 1;
+      const allRanges = [
+        ...extraSelectionRanges.value,
+        ...(selectionRange.value ? [selectionRange.value] : [{ start: activeCell.value, end: activeCell.value }]),
+      ];
+
+      if (isScalar && selectedCellCount.value > 1) {
+        const scalarVal = matrix[0][0];
+        const visited = new Set<string>();
+        for (const rg of allRanges) {
+          const r0 = Math.min(rg.start.row, rg.end.row);
+          const r1 = Math.max(rg.start.row, rg.end.row);
+          const c0 = Math.min(rg.start.col, rg.end.col);
+          const c1 = Math.max(rg.start.col, rg.end.col);
+          for (let r = r0; r <= r1; r++) {
+            const item = renderRows.value[r];
+            if (!item || item.kind !== 'record') continue;
+            for (let c = c0; c <= c1; c++) {
+              const key = `${r}:${c}`;
+              if (visited.has(key)) continue;
+              visited.add(key);
+              const colDef = visibleColumns.value[c];
+              if (!colDef || colDef.field.is_computed || colDef.field.is_system) continue;
+              undoBatch.push({
+                rowId: item.record.id,
+                fieldTitle: colDef.field.title,
+                oldValue: item.record[colDef.field.title],
+                newValue: scalarVal,
+              });
+              emit('cell-change', item.record.id, colDef.field.title, scalarVal);
+            }
+          }
+        }
+      } else {
+        const anchorRow = selectionRange.value
+          ? Math.min(selectionRange.value.start.row, selectionRange.value.end.row)
+          : activeCell.value.row;
+        const anchorCol = selectionRange.value
+          ? Math.min(selectionRange.value.start.col, selectionRange.value.end.col)
+          : activeCell.value.col;
+        matrix.forEach((rowVals, rOff) => {
+          const item = renderRows.value[anchorRow + rOff];
+          if (!item || item.kind !== 'record') return;
+          rowVals.forEach((cellVal, cOff) => {
+            const colDef = visibleColumns.value[anchorCol + cOff];
+            if (!colDef || colDef.field.is_computed || colDef.field.is_system) return;
+            undoBatch.push({
+              rowId: item.record.id,
+              fieldTitle: colDef.field.title,
+              oldValue: item.record[colDef.field.title],
+              newValue: cellVal,
+            });
+            emit('cell-change', item.record.id, colDef.field.title, cellVal);
           });
-          emit('cell-change', item.record.id, col.field.title, cellVal);
         });
-      });
+      }
       undoStack.push(undoBatch);
     } catch {
       // clipboard unavailable
@@ -1350,38 +1687,57 @@ async function onKeydown(e: KeyboardEvent) {
     return;
   }
 
-  if (!activeCell.value) return;
-  const { row, col } = activeCell.value;
-
   if (e.key === 'Escape') {
-    selectedColIdx.value = null;
-    if (selectedRowIds.value.size > 0) clearSelection();
+    clearSelection();
     return;
   }
 
-  // Delete / Backspace -> Instant clear selected cell(s) with Undo
+  if (!activeCell.value) return;
+  const { row, col } = activeCell.value;
+
+  // Delete / Backspace -> Instant clear all selected editable cells (including multi-cell & Ctrl+Click ranges) with Undo
   if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault();
-    const range = selectionRange.value || { start: activeCell.value, end: activeCell.value };
-    const r0 = Math.min(range.start.row, range.end.row);
-    const r1 = Math.max(range.start.row, range.end.row);
-    const c0 = Math.min(range.start.col, range.end.col);
-    const c1 = Math.max(range.start.col, range.end.col);
+    const allRanges = [
+      ...extraSelectionRanges.value,
+      ...(selectionRange.value ? [selectionRange.value] : [{ start: activeCell.value, end: activeCell.value }]),
+    ];
+    const visited = new Set<string>();
     const undoBatch: GridUndoEntry[] = [];
-    for (let r = r0; r <= r1; r++) {
-      const item = renderRows.value[r];
-      if (!item || item.kind !== 'record') continue;
-      for (let c = c0; c <= c1; c++) {
-        const colDef = visibleColumns.value[c];
-        if (!colDef || colDef.field.is_computed || colDef.field.is_system) continue;
-        const oldVal = item.record[colDef.field.title];
-        if (oldVal === null || oldVal === undefined || oldVal === '') continue;
-        const cleared = colDef.field.uidt === UITypes.Checkbox ? false : null;
-        undoBatch.push({ rowId: item.record.id, fieldTitle: colDef.field.title, oldValue: oldVal, newValue: cleared });
-        emit('cell-change', item.record.id, colDef.field.title, cleared);
+    for (const range of allRanges) {
+      const r0 = Math.min(range.start.row, range.end.row);
+      const r1 = Math.max(range.start.row, range.end.row);
+      const c0 = Math.min(range.start.col, range.end.col);
+      const c1 = Math.max(range.start.col, range.end.col);
+      for (let r = r0; r <= r1; r++) {
+        const item = renderRows.value[r];
+        if (!item || item.kind !== 'record') continue;
+        for (let c = c0; c <= c1; c++) {
+          const key = `${r}:${c}`;
+          if (visited.has(key)) continue;
+          visited.add(key);
+          const colDef = visibleColumns.value[c];
+          if (!colDef || colDef.field.is_computed || colDef.field.is_system) continue;
+          const oldVal = item.record[colDef.field.title];
+          if (oldVal === null || oldVal === undefined || oldVal === '') continue;
+          const cleared = colDef.field.uidt === UITypes.Checkbox ? false : null;
+          undoBatch.push({ rowId: item.record.id, fieldTitle: colDef.field.title, oldValue: oldVal, newValue: cleared });
+          emit('cell-change', item.record.id, colDef.field.title, cleared);
+        }
       }
     }
     if (undoBatch.length > 0) undoStack.push(undoBatch);
+    return;
+  }
+
+  if (e.key === 'Enter' && e.shiftKey && !props.readOnly) {
+    e.preventDefault();
+    const grp = findEnclosingGroupForRow(row);
+    emit('quick-add-row', {
+      colIdx: col,
+      afterRowIdx: row,
+      ...(grp ? { groupFieldTitle: grp.fieldTitle, groupValue: grp.value } : {}),
+    });
     return;
   }
 
@@ -1425,23 +1781,30 @@ async function onKeydown(e: KeyboardEvent) {
     }
   }
 
-  let nextRow = row;
-  let nextCol = col;
-  if (e.key === 'ArrowDown') nextRow = Math.min(renderRows.value.length - 1, row + 1);
-  else if (e.key === 'ArrowUp') nextRow = Math.max(0, row - 1);
-  else if (e.key === 'ArrowRight') nextCol = Math.min(visibleColumns.value.length - 1, col + 1);
-  else if (e.key === 'ArrowLeft') nextCol = Math.max(0, col - 1);
+  const extendSelection = e.shiftKey && e.key !== 'Tab';
+  const baseRow = extendSelection && selectionRange.value ? selectionRange.value.end.row : row;
+  const baseCol = extendSelection && selectionRange.value ? selectionRange.value.end.col : col;
+  let nextRow = baseRow;
+  let nextCol = baseCol;
+  if (e.key === 'ArrowDown') nextRow = Math.min(renderRows.value.length - 1, baseRow + 1);
+  else if (e.key === 'ArrowUp') nextRow = Math.max(0, baseRow - 1);
+  else if (e.key === 'ArrowRight') nextCol = Math.min(visibleColumns.value.length - 1, baseCol + 1);
+  else if (e.key === 'ArrowLeft') nextCol = Math.max(0, baseCol - 1);
   else if (e.key === 'Tab') nextCol = e.shiftKey ? Math.max(0, col - 1) : Math.min(visibleColumns.value.length - 1, col + 1);
   else if (e.key === 'Home') nextCol = 0;
   else if (e.key === 'End') nextCol = Math.max(0, visibleColumns.value.length - 1);
   else return;
 
   e.preventDefault();
-  activeCell.value = { row: nextRow, col: nextCol };
-  const extendSelection = e.shiftKey && e.key !== 'Tab';
-  selectionRange.value = extendSelection && selectionRange.value
-    ? { start: selectionRange.value.start, end: activeCell.value }
-    : { start: activeCell.value, end: activeCell.value };
+  if (extendSelection) {
+    const anchor = selectionRange.value?.start || activeCell.value;
+    selectionRange.value = { start: anchor, end: { row: nextRow, col: nextCol } };
+    extraSelectionRanges.value = [];
+  } else {
+    activeCell.value = { row: nextRow, col: nextCol };
+    selectionRange.value = { start: activeCell.value, end: activeCell.value };
+    extraSelectionRanges.value = [];
+  }
   scheduleDraw();
 }
 
@@ -1508,8 +1871,43 @@ function openActiveExpanded() {
   }
 }
 
+function onDocumentPointerDownCapture(e: PointerEvent) {
+  if (!editingCell.value) return;
+  const target = e.target as HTMLElement | null;
+  if (!target) {
+    editingCell.value = null;
+    editingInitialText.value = null;
+    return;
+  }
+  if (
+    target.closest('.nc-grid-editor-overlay') ||
+    target.closest('.ant-select-dropdown') ||
+    target.closest('.ant-popover') ||
+    target.closest('.nc-attachment-lightbox')
+  ) {
+    return;
+  }
+  editingCell.value = null;
+  editingInitialText.value = null;
+  scheduleDraw();
+}
+
+function onDocumentKeydownCapture(e: KeyboardEvent) {
+  if (e.key === 'Escape' && editingCell.value) {
+    e.preventDefault();
+    editingCell.value = null;
+    editingInitialText.value = null;
+    containerRef.value?.focus();
+    scheduleDraw();
+  }
+}
+
 onMounted(() => {
   setGridThumbnailRepaintHook(scheduleDraw);
+  if (import.meta.client) {
+    document.addEventListener('pointerdown', onDocumentPointerDownCapture, true);
+    document.addEventListener('keydown', onDocumentKeydownCapture, true);
+  }
   if (!containerRef.value) return;
   const updateSize = () => {
     if (!containerRef.value) return;
@@ -1561,6 +1959,10 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   setGridThumbnailRepaintHook(null);
+  if (import.meta.client) {
+    document.removeEventListener('pointerdown', onDocumentPointerDownCapture, true);
+    document.removeEventListener('keydown', onDocumentKeydownCapture, true);
+  }
   resizeObs?.disconnect();
   if (rafId !== null) cancelAnimationFrame(rafId);
 });

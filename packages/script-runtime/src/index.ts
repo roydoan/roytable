@@ -60,6 +60,7 @@ export interface ScriptExecutionResult {
   timedOut?: boolean;
   returnValue?: any;
   outputs: ScriptOutputBlock[];
+  outputVars?: Record<string, any>;
   logs: ScriptLogEntry[];
   durationMs: number;
   error?: string;
@@ -90,6 +91,7 @@ function callHost(method, args) {
 }
 
 const outputs = [];
+const outputVars = {};
 const logs = [];
 const nowIso = () => new Date().toISOString();
 
@@ -254,6 +256,12 @@ const outputApi = {
   inspect(obj) {
     outputs.push({ type: 'inspect', content: safeClone(obj), timestamp: nowIso() });
   },
+  set(key, val) {
+    const k = String(key || '').trim();
+    if (!k) return;
+    outputVars[k] = safeClone(val);
+    outputs.push({ type: 'inspect', content: { [k]: safeClone(val) }, timestamp: nowIso() });
+  },
   clear() {
     outputs.length = 0;
   },
@@ -268,6 +276,12 @@ const scriptApi = {
       color: opts?.color || 'blue',
       timestamp: nowIso(),
     });
+  },
+  set(key, val) {
+    const k = String(key || '').trim();
+    if (!k) return;
+    outputVars[k] = safeClone(val);
+    outputs.push({ type: 'inspect', content: { [k]: safeClone(val) }, timestamp: nowIso() });
   },
   clear() {
     outputs.length = 0;
@@ -412,6 +426,7 @@ let activeField = activeTable?.fields?.[0] || null;
       ok: true,
       returnValue: safeClone(ret),
       outputs,
+      outputVars,
       logs,
     });
   } catch (err) {
@@ -420,6 +435,7 @@ let activeField = activeTable?.fields?.[0] || null;
       ok: false,
       error: err && err.message ? String(err.message) : String(err),
       outputs,
+      outputVars,
       logs,
     });
   }
@@ -530,6 +546,7 @@ export async function executeSandboxedScript(
           ok: Boolean(msg.ok),
           returnValue: msg.returnValue,
           outputs: msg.outputs || [],
+          outputVars: msg.outputVars || {},
           logs: msg.logs || [],
           durationMs: Date.now() - start,
           error: msg.error,

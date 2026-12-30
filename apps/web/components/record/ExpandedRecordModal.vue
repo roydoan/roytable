@@ -220,6 +220,14 @@
                   :stroke-width="1.75"
                 />
                 <span>{{ field.title }}</span>
+                <span
+                  v-if="field.options_json?.readOnlyLock?.locked"
+                  class="px-1.5 py-0.5 rounded text-[10px] font-medium"
+                  style="background: #fef2f2; color: #b91c1c"
+                  :title="$t('fieldLock.cellPopoverMessage')"
+                >
+                  🔒 {{ $t('fieldLock.statusLocked') }}
+                </span>
               </label>
               <div class="flex items-center gap-2">
                 <button
@@ -537,152 +545,175 @@
         >
           <!-- Pane Header Tab Switcher: Comments | Revision history (P1-7 / P2-5 polish) -->
           <div
-            class="px-2.5 pt-2 pb-1.5 border-b space-y-2 shrink-0"
+            class="px-3 pt-2.5 pb-2 border-b flex items-center justify-between gap-2 shrink-0"
             :style="{ borderColor: 'var(--nc-grid-line)' }"
           >
-            <div
-              class="flex items-center gap-1 p-0.5 rounded-[7px] border"
-              :style="{ backgroundColor: 'var(--nc-bg-elevated)', borderColor: 'var(--nc-border-subtle)' }"
+            <a-select
+              v-model:value="rightTab"
+              size="small"
+              style="width: 175px"
+              data-testid="expanded-activity-filter"
             >
-              <button
-                type="button"
-                class="px-2.5 py-1 text-[11.5px] font-medium rounded-[5px] border-0 cursor-pointer transition-all whitespace-nowrap shrink-0"
-                :style="
-                  rightTab === 'comments'
-                    ? { backgroundColor: 'rgba(22, 110, 225, 0.12)', color: '#166EE1' }
-                    : { backgroundColor: 'transparent', color: 'var(--nc-text-secondary)' }
-                "
-                @click="rightTab = 'comments'"
-              >
-                {{ $t('p1.recordActivity.comments') }} ({{ comments.length }})
-              </button>
-              <button
-                type="button"
-                class="flex-1 px-2 py-1 text-[11.5px] font-medium rounded-[5px] border-0 cursor-pointer transition-all whitespace-nowrap"
-                :style="
-                  rightTab === 'revisions'
-                    ? { backgroundColor: 'rgba(22, 110, 225, 0.12)', color: '#166EE1' }
-                    : { backgroundColor: 'transparent', color: 'var(--nc-text-secondary)' }
-                "
-                @click="rightTab = 'revisions'"
-              >
+              <a-select-option value="all">{{ $t('revisionPro.allActivity') }}</a-select-option>
+              <a-select-option value="revisions">
                 {{ $t('p1.recordActivity.revisionHistory') }} ({{ revisions.length }})
-              </button>
-            </div>
-            <div v-if="rightTab === 'comments'" class="flex items-center justify-end">
-              <a-checkbox v-model:checked="showResolved">
-                <span class="text-[11px]">{{ $t('p1.recordActivity.resolved') }}</span>
-              </a-checkbox>
-            </div>
+              </a-select-option>
+              <a-select-option value="comments">
+                {{ $t('p1.recordActivity.comments') }} ({{ comments.length }})
+              </a-select-option>
+            </a-select>
+            <a-checkbox v-if="rightTab === 'comments' || rightTab === 'all'" v-model:checked="showResolved">
+              <span class="text-[11px]">{{ $t('p1.recordActivity.resolved') }}</span>
+            </a-checkbox>
           </div>
 
-          <!-- Comments List -->
-          <div v-if="rightTab === 'comments'" class="flex-1 overflow-y-auto p-3 space-y-3">
-            <div
-              v-for="cmt in visibleComments"
-              :key="cmt.id"
-              class="rounded-xl border p-3 space-y-2 text-xs"
-              :style="{
-                borderColor: cmt.is_pinned ? '#166EE1' : 'var(--nc-border-subtle)',
-                opacity: cmt.is_resolved ? 0.65 : 1,
-              }"
-            >
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="nc-comment-author font-semibold truncate">{{ cmt.author_name || 'User' }}</span>
-                  <span
-                    v-if="cmt.field_id"
-                    class="nc-comment-field-chip px-1.5 py-0.5 rounded text-[10px] font-medium"
-                    style="background: rgba(22, 110, 225,0.14); color: #166EE1"
-                  >
-                    {{ fieldTitleById(cmt.field_id) }}
-                  </span>
-                  <a-tag v-if="cmt.is_pinned" color="blue" class="!m-0 !text-[10px]">Pinned</a-tag>
-                  <a-tag v-if="cmt.is_resolved" color="green" class="!m-0 !text-[10px]">Resolved</a-tag>
+          <!-- Unified / Filtered Activity & Revision History Feed -->
+          <div class="flex-1 overflow-y-auto p-3 space-y-3" data-testid="expanded-activity-feed">
+            <!-- Revision History Diff Cards (shown in 'all' or 'revisions') -->
+            <template v-if="rightTab === 'revisions' || rightTab === 'all'">
+              <div
+                v-if="rightTab === 'revisions' && revisions.length === 0"
+                class="py-12 px-4 text-center space-y-1.5"
+              >
+                <div class="text-[13px] font-semibold opacity-75">
+                  {{ $t('p1.recordActivity.noRevisions') }}
                 </div>
-                <div class="flex items-center gap-1 shrink-0">
-                  <button type="button" class="nc-mini-act" title="React 👍" @click="toggleReaction(cmt.id, '👍')">👍</button>
-                  <button type="button" class="nc-mini-act" title="Reply" @click="replyTarget = cmt">↩</button>
-                  <button type="button" class="nc-mini-act nc-resolve-comment-btn" title="Resolve" @click="toggleResolve(cmt)">✓</button>
-                  <button type="button" class="nc-mini-act" title="Pin" @click="togglePin(cmt)">📌</button>
+                <div class="text-[11.5px] opacity-55">
+                  {{ $t('p1.recordActivity.noRevisionsHint') }}
                 </div>
-              </div>
-
-              <div class="nc-comment-body text-[13px] leading-relaxed">
-                {{ renderTipTapPlain(cmt.content_json) }}
-              </div>
-
-              <!-- Reactions -->
-              <div v-if="cmt.reactions && cmt.reactions.length > 0" class="flex flex-wrap gap-1">
-                <span
-                  v-for="(cnt, emo) in groupReactions(cmt.reactions)"
-                  :key="emo"
-                  class="px-1.5 py-0.5 rounded-full text-[11px] border cursor-pointer"
-                  :style="{ borderColor: 'var(--nc-border-subtle)' }"
-                  @click="toggleReaction(cmt.id, String(emo))"
-                >
-                  {{ emo }} {{ cnt }}
-                </span>
-              </div>
-
-              <!-- Nested Replies -->
-              <div v-if="cmt.replies && cmt.replies.length > 0" class="nc-comment-reply pl-4 border-l-2 space-y-2" :style="{ borderColor: 'var(--nc-grid-line)' }">
-                <div v-for="rep in cmt.replies" :key="rep.id" class="space-y-0.5">
-                  <div class="font-semibold text-[11.5px]">{{ rep.author_name || 'User' }}</div>
-                  <div class="text-[12.5px]">{{ renderTipTapPlain(rep.content_json) }}</div>
-                </div>
-              </div>
-            </div>
-
-            <div v-if="visibleComments.length === 0" class="py-10 text-center text-xs opacity-60">
-              {{ $t('p1.recordActivity.noComments') }}
-            </div>
-          </div>
-
-          <!-- Revision History Diff Cards -->
-          <div v-else class="flex-1 overflow-y-auto p-3 space-y-3">
-            <div
-              v-if="revisions.length === 0"
-              class="py-12 px-4 text-center space-y-1.5"
-            >
-              <div class="text-[13px] font-semibold opacity-75">
-                {{ $t('p1.recordActivity.noRevisions') }}
-              </div>
-              <div class="text-[11.5px] opacity-55">
-                {{ $t('p1.recordActivity.noRevisionsHint') }}
-              </div>
-            </div>
-            <div
-              v-for="rev in revisions"
-              :key="rev.id"
-              class="nc-audit-card rounded-xl border p-3 space-y-2 text-xs"
-              :style="{ borderColor: 'var(--nc-border-subtle)' }"
-            >
-              <div class="flex items-center justify-between">
-                <span class="font-semibold">
-                  {{ rev.actor_name || 'User' }} {{ rev.action }}d this record
-                </span>
-                <span class="text-[10.5px] opacity-60">
-                  {{ new Date(rev.created_at).toLocaleString() }}
-                </span>
               </div>
               <div
-                v-for="(ch, i) in rev.changes_json || []"
-                :key="i"
-                class="nc-audit-change px-2 py-1.5 rounded text-[11.5px] flex items-center gap-1.5 flex-wrap break-all overflow-hidden"
-                :style="{ backgroundColor: 'var(--color-gray-50)' }"
+                v-for="rev in revisions"
+                :key="rev.id"
+                class="nc-audit-card rounded-xl border p-3 space-y-2.5 text-xs"
+                :style="{ borderColor: 'var(--nc-border-subtle)', backgroundColor: 'var(--nc-bg-elevated)' }"
+                data-testid="revision-diff-card"
               >
-                <span class="font-semibold uppercase text-[10.5px] opacity-75">{{ ch.fieldTitle }}:</span>
-                <span class="line-through opacity-60 max-w-[140px] truncate">{{ formatAuditVal(ch.oldValue) }}</span>
-                <span>→</span>
-                <span class="font-medium text-[#166EE1] max-w-[160px] truncate">{{ formatAuditVal(ch.newValue) }}</span>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span
+                      class="w-5 h-5 rounded-full shrink-0 flex items-center justify-center text-[10px] font-bold text-white"
+                      style="background: #d97706"
+                    >
+                      {{ (rev.actor_name || 'U').slice(0, 1).toUpperCase() }}
+                    </span>
+                    <span class="font-medium truncate">
+                      {{ rev.actor_name || 'Owner' }} {{ $t('revisionPro.editedRecord') }}
+                    </span>
+                  </div>
+                  <span class="text-[10.5px] opacity-60 shrink-0" :title="new Date(rev.created_at).toLocaleString()">
+                    {{ formatRelativeTime(rev.created_at) }}
+                  </span>
+                </div>
+
+                <div class="space-y-2 pl-7">
+                  <div
+                    v-for="(ch, i) in rev.changes_json || []"
+                    :key="i"
+                    class="nc-audit-change space-y-1"
+                  >
+                    <div class="text-[10px] font-semibold uppercase tracking-wide opacity-65">
+                      {{ ch.fieldTitle }}
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        v-if="ch.oldValue !== null && ch.oldValue !== undefined && ch.oldValue !== ''"
+                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[11.5px] line-through"
+                        style="background: #fee2e2; color: #b91c1c"
+                        data-testid="revision-old-pill"
+                      >
+                        {{ formatAuditVal(ch.oldValue) }}
+                      </span>
+                      <span
+                        v-if="ch.oldValue !== null && ch.oldValue !== undefined && ch.oldValue !== ''"
+                        class="text-[11px] opacity-50"
+                      >
+                        →
+                      </span>
+                      <span
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11.5px] font-medium"
+                        :style="revisionNewPillStyle(ch.fieldTitle, ch.newValue)"
+                        data-testid="revision-new-pill"
+                      >
+                        <span class="text-[10px] font-bold opacity-75">+</span>
+                        <span>{{ formatAuditVal(ch.newValue) }}</span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
               </div>
-            </div>
+            </template>
+
+            <!-- Comments List (shown in 'all' or 'comments') -->
+            <template v-if="rightTab === 'comments' || rightTab === 'all'">
+              <div
+                v-for="cmt in visibleComments"
+                :key="cmt.id"
+                class="rounded-xl border p-3 space-y-2 text-xs"
+                :style="{
+                  borderColor: cmt.is_pinned ? '#166EE1' : 'var(--nc-border-subtle)',
+                  opacity: cmt.is_resolved ? 0.65 : 1,
+                }"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="nc-comment-author font-semibold truncate">{{ cmt.author_name || 'User' }}</span>
+                    <span
+                      v-if="cmt.field_id"
+                      class="nc-comment-field-chip px-1.5 py-0.5 rounded text-[10px] font-medium"
+                      style="background: rgba(22, 110, 225,0.14); color: #166EE1"
+                    >
+                      {{ fieldTitleById(cmt.field_id) }}
+                    </span>
+                    <a-tag v-if="cmt.is_pinned" color="blue" class="!m-0 !text-[10px]">Pinned</a-tag>
+                    <a-tag v-if="cmt.is_resolved" color="green" class="!m-0 !text-[10px]">Resolved</a-tag>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" class="nc-mini-act" title="React 👍" @click="toggleReaction(cmt.id, '👍')">👍</button>
+                    <button type="button" class="nc-mini-act" title="Reply" @click="replyTarget = cmt">↩</button>
+                    <button type="button" class="nc-mini-act nc-resolve-comment-btn" title="Resolve" @click="toggleResolve(cmt)">✓</button>
+                    <button type="button" class="nc-mini-act" title="Pin" @click="togglePin(cmt)">📌</button>
+                  </div>
+                </div>
+
+                <div class="nc-comment-body text-[13px] leading-relaxed">
+                  {{ renderTipTapPlain(cmt.content_json) }}
+                </div>
+
+                <!-- Reactions -->
+                <div v-if="cmt.reactions && cmt.reactions.length > 0" class="flex flex-wrap gap-1">
+                  <span
+                    v-for="(cnt, emo) in groupReactions(cmt.reactions)"
+                    :key="emo"
+                    class="px-1.5 py-0.5 rounded-full text-[11px] border cursor-pointer"
+                    :style="{ borderColor: 'var(--nc-border-subtle)' }"
+                    @click="toggleReaction(cmt.id, String(emo))"
+                  >
+                    {{ emo }} {{ cnt }}
+                  </span>
+                </div>
+
+                <!-- Nested Replies -->
+                <div v-if="cmt.replies && cmt.replies.length > 0" class="nc-comment-reply pl-4 border-l-2 space-y-2" :style="{ borderColor: 'var(--nc-grid-line)' }">
+                  <div v-for="rep in cmt.replies" :key="rep.id" class="space-y-0.5">
+                    <div class="font-semibold text-[11.5px]">{{ rep.author_name || 'User' }}</div>
+                    <div class="text-[12.5px]">{{ renderTipTapPlain(rep.content_json) }}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div v-if="rightTab === 'comments' && visibleComments.length === 0" class="py-10 text-center text-xs opacity-60">
+                {{ $t('p1.recordActivity.noComments') }}
+              </div>
+              <div v-if="rightTab === 'all' && visibleComments.length === 0 && revisions.length === 0" class="py-10 text-center text-xs opacity-60">
+                {{ $t('p1.recordActivity.noRevisions') }}
+              </div>
+            </template>
           </div>
 
           <!-- TipTap Composer Footer -->
           <div
-            v-if="rightTab === 'comments'"
+            v-if="rightTab === 'comments' || rightTab === 'all'"
             class="p-3 border-t space-y-1.5 shrink-0"
             :style="{ borderColor: 'var(--nc-grid-line)' }"
           >
@@ -760,8 +791,27 @@ const modeOptions = computed(() => [
   { label: t('batch4.modeFilePreview'), value: 'files' },
   { label: t('batch4.modeCommentsFocus'), value: 'discussion' },
 ]);
-const rightTab = ref<'comments' | 'revisions'>('comments');
+const rightTab = ref<'all' | 'comments' | 'revisions'>('all');
 const showResolved = ref(true);
+
+function formatRelativeTime(iso: string): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 60) return t('revisionPro.justNow');
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return t('revisionPro.minutesAgo', { count: mins });
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return t('revisionPro.hoursAgo', { count: hrs });
+  const days = Math.floor(hrs / 24);
+  return t('revisionPro.daysAgo', { count: days });
+}
+
+function revisionNewPillStyle(fieldTitle: string, val: any) {
+  const f = props.fields.find((x) => x.title === fieldTitle);
+  if (f && (f.uidt === UITypes.SingleSelect || f.uidt === UITypes.MultiSelect) && typeof val === 'string') {
+    return selectPillStyle(f, val);
+  }
+  return { backgroundColor: '#dcfce7', color: '#166534' };
+}
 
 const draft = reactive<Record<string, any>>({});
 const isDirty = ref(false);

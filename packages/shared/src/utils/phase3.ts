@@ -43,23 +43,38 @@ export function diffDaysUtc(a: Date, b: Date): number {
   return Math.round((b.getTime() - a.getTime()) / 86400000);
 }
 
-export function isWorkingDayUtc(d: Date, workingDays: number[] = [1, 2, 3, 4, 5]): boolean {
-  return workingDays.includes(d.getUTCDay());
+export function isWorkingDayUtc(
+  d: Date,
+  workingDays: number[] = [1, 2, 3, 4, 5],
+  holidaySet?: Set<string>,
+): boolean {
+  if (!workingDays.includes(d.getUTCDay())) return false;
+  if (holidaySet && holidaySet.size > 0 && holidaySet.has(formatIsoDate(d))) return false;
+  return true;
 }
 
 export function addWorkingDaysUtc(
   start: Date,
   deltaWorkingDays: number,
   workingDays: number[] = [1, 2, 3, 4, 5],
+  holidaySet?: Set<string>,
 ): Date {
-  if (deltaWorkingDays === 0) return new Date(start.getTime());
+  if (deltaWorkingDays === 0) {
+    let cur = new Date(start.getTime());
+    let guard = 0;
+    while (!isWorkingDayUtc(cur, workingDays, holidaySet) && guard < 365) {
+      cur = addDaysUtc(cur, 1);
+      guard++;
+    }
+    return cur;
+  }
   const step = deltaWorkingDays > 0 ? 1 : -1;
   let remaining = Math.abs(deltaWorkingDays);
   let cur = new Date(start.getTime());
   let guard = 0;
   while (remaining > 0 && guard < 3650) {
     cur = addDaysUtc(cur, step);
-    if (isWorkingDayUtc(cur, workingDays)) {
+    if (isWorkingDayUtc(cur, workingDays, holidaySet)) {
       remaining--;
     }
     guard++;
@@ -390,6 +405,7 @@ export function computeGanttCascadeShifts(params: {
   newStartDate: string;
   newEndDate: string;
   skipWeekends?: boolean;
+  holidayDates?: string[];
   strictMode?: boolean;
 }): GanttCascadeShift[] {
   const {
@@ -401,10 +417,16 @@ export function computeGanttCascadeShifts(params: {
     newStartDate,
     newEndDate,
     skipWeekends = false,
+    holidayDates = [],
     strictMode = false,
   } = params;
 
   const workingDays = [1, 2, 3, 4, 5];
+  const holidaySet = new Set(
+    (holidayDates || [])
+      .map((s) => String(s || '').trim())
+      .filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s)),
+  );
   const state = new Map<string, { start: Date; end: Date; origStart: Date; origEnd: Date }>();
 
   for (const r of records) {
@@ -438,7 +460,9 @@ export function computeGanttCascadeShifts(params: {
   }
 
   const shiftDate = (base: Date, deltaDays: number): Date =>
-    skipWeekends ? addWorkingDaysUtc(base, deltaDays, workingDays) : addDaysUtc(base, deltaDays);
+    skipWeekends
+      ? addWorkingDaysUtc(base, deltaDays, workingDays, holidaySet)
+      : addDaysUtc(base, deltaDays);
 
   const queue: string[] = [rootId];
   const visitCount = new Map<string, number>();
@@ -526,6 +550,131 @@ export function computeGanttCascadeShifts(params: {
   }
 
   return shifts;
+}
+
+/**
+ * Computes the true longest dependency chain (Critical Path) across tasks.
+ * Returns both the critical task IDs and the critical dependency edge IDs.
+ * If no dependencies exist, returns the single task with the latest end date (or longest duration).
+ */
+export function computeCriticalPath(params: {
+  tasks: Array<{ id: string; start: Date; end: Date }>;
+  dependencies: TaskDependencyDto[];
+}): { nodeIds: Set<string>; edgeIds: Set<string> } {
+  const { tasks, dependencies } = params;
+  const nodeIds = new Set<string>();
+  const edgeIds = new Set<string>();
+  if (tasks.length === 0) return { nodeIds, edgeIds };
+
+  const taskMap = new Map<string, { id: string; duration: number; endMs: number }>();
+  for (const t of tasks) {
+    const dur = Math.max(1, diffDaysUtc(t.start, t.end) + 1);
+    taskMap.set(String(t.id), { id: String(t.id), duration: dur, endMs: t.end.getTime() });
+  }
+
+  const validDeps = dependencies.filter(
+    (d) => taskMap.has(String(d.predecessor_row_id)) && taskMap.has(String(d.successor_row_id)),
+  );
+
+  if (validDeps.length === 0) {
+    // Fallback: highlight task(s) with the latest finish date
+    let maxEnd = -Infinity;
+    for (const t of taskMap.values()) {
+      if (t.endMs > maxEnd) maxEnd = t.endMs;
+    }
+    for (const t of taskMap.values()) {
+      if (t.endMs === maxEnd) nodeIds.add(t.id);
+    }
+    return { nodeIds, edgeIds };
+  }
+
+  const outgoing = new Map<string, TaskDependencyDto[]>();
+  const inDegree = new Map<string, number>();
+  for (const id of taskMap.keys()) {
+    outgoing.set(id, []);
+    inDegree.set(id, 0);
+  }
+  for (const d of validDeps) {
+    const u = String(d.predecessor_row_id);
+    const v = String(d.successor_row_id);
+    if (u === v) continue;
+    outgoing.get(u)!.push(d);
+    inDegree.set(v, (inDegree.get(v) || 0) + 1);
+  }
+
+  // Topological order (Kahn's algorithm)
+  const queue: string[] = [];
+  for (const [id, deg] of inDegree.entries()) {
+    if (deg === 0) queue.push(id);
+  }
+  const topo: string[] = [];
+  while (queue.length > 0) {
+    const u = queue.shift()!;
+    topo.push(u);
+    for (const edge of outgoing.get(u) || []) {
+      const v = String(edge.successor_row_id);
+      const nextDeg = (inDegree.get(v) || 1) - 1;
+      inDegree.set(v, nextDeg);
+      if (nextDeg === 0) queue.push(v);
+    }
+  }
+  // Include any cycle nodes safely at the end
+  if (topo.length < taskMap.size) {
+    for (const id of taskMap.keys()) {
+      if (!topo.includes(id)) topo.push(id);
+    }
+  }
+
+  const dist = new Map<string, number>();
+  const prevEdge = new Map<string, TaskDependencyDto | null>();
+  for (const id of topo) {
+    dist.set(id, taskMap.get(id)!.duration);
+    prevEdge.set(id, null);
+  }
+
+  for (const u of topo) {
+    const du = dist.get(u) || 0;
+    for (const edge of outgoing.get(u) || []) {
+      const v = String(edge.successor_row_id);
+      const dv = taskMap.get(v)!.duration;
+      const lag = Math.max(0, Number(edge.lag_days || 0));
+      const cand = du + lag + dv;
+      if (cand > (dist.get(v) || 0)) {
+        dist.set(v, cand);
+        prevEdge.set(v, edge);
+      }
+    }
+  }
+
+  // Pick sink with max total chain duration (preferring connected nodes over isolated ones)
+  const connected = new Set<string>();
+  for (const d of validDeps) {
+    connected.add(String(d.predecessor_row_id));
+    connected.add(String(d.successor_row_id));
+  }
+
+  let bestEnd: string | null = null;
+  let bestScore = -1;
+  for (const id of connected) {
+    const sc = dist.get(id) || 0;
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestEnd = id;
+    }
+  }
+
+  const visited = new Set<string>();
+  let cur = bestEnd;
+  while (cur && !visited.has(cur)) {
+    visited.add(cur);
+    nodeIds.add(cur);
+    const e = prevEdge.get(cur);
+    if (!e) break;
+    edgeIds.add(e.id);
+    cur = String(e.predecessor_row_id);
+  }
+
+  return { nodeIds, edgeIds };
 }
 
 // ============================================================================

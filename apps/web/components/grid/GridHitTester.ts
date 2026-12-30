@@ -70,6 +70,7 @@ export function hitTestGrid(
 
   // Header
   if (y < headerHeight) {
+    if (x < gutterWidth) return { region: 'header-select-all', rowIdx: -1, colIdx: -1, x, y };
     if (colHit.isAdd) return { region: 'add-col', rowIdx: -1, colIdx: -1, x, y };
     if (colHit.colIdx !== -1 && colHit.isResize) {
       return { region: 'resize', rowIdx: -1, colIdx: colHit.colIdx, x, y };
@@ -96,6 +97,13 @@ export function hitTestGrid(
   }
   if (item.kind === 'group-add') {
     return { region: 'group-add', rowIdx, colIdx: -1, x, y };
+  }
+  if (item.kind === 'table-add') {
+    const tableRightX = addColLeft - scrollX;
+    if (x <= tableRightX) {
+      return { region: 'table-add', rowIdx, colIdx: -1, x, y };
+    }
+    return { region: 'empty', rowIdx: -1, colIdx: -1, x, y };
   }
   if (item.kind === 'group-spacer') {
     return { region: 'empty', rowIdx: -1, colIdx: -1, x, y };

@@ -53,11 +53,67 @@ export function serializeRangeToTsv(
       const col = columns[c];
       if (!col) continue;
       const val = item.record[col.field.title];
-      cells.push(val === null || val === undefined ? '' : String(val).replace(/\t|\r|\n/g, ' '));
+      cells.push(formatTsvCell(val));
     }
     lines.push(cells.join('\t'));
   }
   return lines.join('\n');
+}
+
+function formatTsvCell(val: any): string {
+  if (val === null || val === undefined) return '';
+  if (Array.isArray(val)) {
+    return val
+      .map((v) => (typeof v === 'object' && v ? v.title || v.name || v.id || JSON.stringify(v) : String(v)))
+      .join(', ')
+      .replace(/\t|\r|\n/g, ' ');
+  }
+  if (typeof val === 'object') {
+    return (val.title || val.name || JSON.stringify(val)).replace(/\t|\r|\n/g, ' ');
+  }
+  return String(val).replace(/\t|\r|\n/g, ' ');
+}
+
+export function serializeSelectionToTsv(
+  rows: GridRenderRow[],
+  columns: GridColumn[],
+  opts: {
+    selectionRange: GridSelectionRange | null;
+    extraSelectionRanges?: GridSelectionRange[];
+    selectedRowIds?: Set<string>;
+    selectedColIndices?: Set<number>;
+  },
+): string {
+  if (opts.selectedRowIds && opts.selectedRowIds.size > 0) {
+    const lines: string[] = [];
+    for (const item of rows) {
+      if (item.kind !== 'record') continue;
+      if (!opts.selectedRowIds.has(String(item.record.id))) continue;
+      lines.push(columns.map((col) => formatTsvCell(item.record[col.field.title])).join('\t'));
+    }
+    return lines.join('\n');
+  }
+
+  if (opts.selectedColIndices && opts.selectedColIndices.size > 0) {
+    const colOrder = Array.from(opts.selectedColIndices)
+      .filter((i) => i >= 0 && i < columns.length)
+      .sort((a, b) => a - b);
+    const lines: string[] = [];
+    for (const item of rows) {
+      if (item.kind !== 'record') continue;
+      lines.push(colOrder.map((ci) => formatTsvCell(item.record[columns[ci].field.title])).join('\t'));
+    }
+    return lines.join('\n');
+  }
+
+  const ranges: GridSelectionRange[] = [];
+  if (opts.extraSelectionRanges && opts.extraSelectionRanges.length > 0) {
+    ranges.push(...opts.extraSelectionRanges);
+  }
+  if (opts.selectionRange) ranges.push(opts.selectionRange);
+  if (ranges.length === 0) return '';
+  if (ranges.length === 1) return serializeRangeToTsv(rows, columns, ranges[0]);
+  return ranges.map((rg) => serializeRangeToTsv(rows, columns, rg)).filter(Boolean).join('\n');
 }
 
 export function parseTsvMatrix(tsv: string): string[][] {

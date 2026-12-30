@@ -838,6 +838,137 @@ export class EnterpriseService {
     };
   }
 
+  async cloneFromSnapshot(
+    baseId: string,
+    snapshotId: string,
+    user: AuthenticatedUser,
+    customTitle?: string,
+  ) {
+    const ctx = await this.security.resolveBaseAccess(baseId, user);
+    const snap = await this.db
+      .meta('snapshots')
+      .where({ id: snapshotId, base_id: baseId })
+      .first();
+    if (!snap) throw new NotFoundException('Snapshot not found');
+
+    const bundle = snap.schema_json;
+    if (!bundle || !Array.isArray(bundle.tables)) {
+      throw new BadRequestException('Invalid snapshot payload');
+    }
+
+    const newBaseId = generateShortId('prj');
+    const newTitle =
+      customTitle?.trim() ||
+      `${ctx.base.title} (${new Date(snap.created_at).toLocaleDateString()})`;
+
+    const newSlug = `snap-${newBaseId.slice(4)}`;
+    await this.db.meta('bases').insert({
+      id: newBaseId,
+      workspace_id: ctx.base.workspace_id,
+      title: newTitle,
+      slug: newSlug,
+      color: ctx.base.color || '#166EE1',
+      icon: ctx.base.icon || 'database',
+      is_private: Boolean(ctx.base.is_private),
+      created_by: user.id,
+    });
+
+    await this.ddl.ensureProjectSchema(newBaseId);
+    const newSchema = this.ddl.projectSchemaName(newBaseId);
+
+    const snapTables: any[] = bundle.tables || [];
+    const snapFields: any[] = bundle.fields || [];
+    const snapViews: any[] = bundle.views || [];
+    const snapData: Record<string, any[]> = bundle.data || {};
+
+    let tablesCloned = 0;
+    let recordsCloned = 0;
+
+    for (const tbl of snapTables) {
+      if (tbl.external_schema) continue;
+      const newTid = generateShortId('tbl');
+
+      await this.db.meta('tables').insert({
+        ...tbl,
+        id: newTid,
+        base_id: newBaseId,
+      });
+
+      await this.db.meta('sidebar_sections').insert({
+        id: generateShortId('sec'),
+        base_id: newBaseId,
+        parent_folder_id: null,
+        entity_type: 'table',
+        entity_id: newTid,
+        title: tbl.title,
+        order_index: tbl.order_index || 1,
+      });
+
+      await this.ddl.createPhysicalTable(newBaseId, tbl.table_name);
+
+      const tFields = snapFields.filter((f) => f.table_id === tbl.id);
+      for (const f of tFields) {
+        const newFid = generateShortId('fld');
+        await this.db.meta('fields').insert({
+          ...f,
+          id: newFid,
+          table_id: newTid,
+        });
+        if (!this.ddl.isVirtualUidt(f.uidt) && !f.is_system) {
+          const hasCol = await this.db.knex.schema
+            .withSchema(newSchema)
+            .hasColumn(tbl.table_name, f.column_name);
+          if (!hasCol) {
+            await this.ddl.addPhysicalColumn(newBaseId, tbl.table_name, f.column_name, f.uidt, {
+              isUnique: Boolean(f.is_unique),
+            });
+          }
+        }
+      }
+
+      const tViews = snapViews.filter((v) => v.table_id === tbl.id);
+      for (const vw of tViews) {
+        const newVid = generateShortId('vw');
+        await this.db.meta('views').insert({
+          ...vw,
+          id: newVid,
+          table_id: newTid,
+          folder_id: null,
+        });
+      }
+
+      const rows = snapData[tbl.table_name] || [];
+      for (const r of rows) {
+        const cleanRow: Record<string, any> = {};
+        for (const [k, v] of Object.entries(r)) {
+          cleanRow[k] =
+            v !== null && typeof v === 'object' && !(v instanceof Date)
+              ? JSON.stringify(v)
+              : v;
+        }
+        await this.db.knex.withSchema(newSchema).table(tbl.table_name).insert(cleanRow);
+        recordsCloned++;
+      }
+      if (rows.length > 0) {
+        await this.db.knex.raw(
+          `SELECT setval(pg_get_serial_sequence('"${newSchema}"."${tbl.table_name}"', 'id'), COALESCE((SELECT MAX(id) FROM "${newSchema}"."${tbl.table_name}"), 1), true)`,
+        );
+      }
+      tablesCloned++;
+    }
+
+    return {
+      cloned: true,
+      base: {
+        id: newBaseId,
+        workspace_id: ctx.base.workspace_id,
+        title: newTitle,
+      },
+      tablesCloned,
+      recordsCloned,
+    };
+  }
+
   async deleteSnapshot(baseId: string, snapshotId: string, user: AuthenticatedUser) {
     await this.security.assertSchemaWrite(baseId, user);
     const deleted = await this.db

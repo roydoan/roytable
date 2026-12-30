@@ -13,13 +13,14 @@
         ref="inputEl"
         v-model="optionSearch"
         type="text"
-        placeholder="Find an option..."
+        :placeholder="$t('grid.editor.findOption')"
         class="w-full h-[30px] px-2.5 rounded-[6px] border text-[12.5px] bg-transparent outline-none focus:border-[#166EE1]"
         :style="{ borderColor: 'var(--nc-border-subtle)', color: 'var(--nc-text-primary)' }"
         @keydown.esc.prevent="$emit('cancel')"
         @keydown.down.prevent="highlightedOptionIdx = Math.min(filteredSelectOptions.length - 1, highlightedOptionIdx + 1)"
         @keydown.up.prevent="highlightedOptionIdx = Math.max(0, highlightedOptionIdx - 1)"
-        @keydown.enter.prevent="commitHighlightedOption"
+        @keydown.shift.enter.prevent="commit(value, 'shift-enter')"
+        @keydown.enter.exact.prevent="commitHighlightedOption"
       />
       <div class="space-y-0.5 max-h-[220px] overflow-y-auto">
         <button
@@ -47,7 +48,7 @@
           :style="{ color: 'var(--nc-text-muted)' }"
           @click="commit(null)"
         >
-          Clear selection
+          {{ $t('grid.editor.clearSelection') }}
         </button>
       </div>
     </div>
@@ -75,10 +76,11 @@
         ref="inputEl"
         v-model="optionSearch"
         type="text"
-        placeholder="Find an option..."
+        :placeholder="$t('grid.editor.findOption')"
         class="w-full h-[30px] px-2.5 rounded-[6px] border text-[12.5px] bg-transparent outline-none focus:border-[#166EE1]"
         :style="{ borderColor: 'var(--nc-border-subtle)', color: 'var(--nc-text-primary)' }"
         @keydown.esc.prevent="$emit('cancel')"
+        @keydown.shift.enter.prevent="commit([...multiValues], 'shift-enter')"
       />
       <div class="space-y-0.5 max-h-[200px] overflow-y-auto">
         <button
@@ -125,15 +127,15 @@
         ref="inputEl"
         v-model="optionSearch"
         type="text"
-        placeholder="Search records to link..."
+        :placeholder="$t('grid.editor.searchRecords')"
         class="w-full h-[30px] px-2.5 rounded-[6px] border text-[12.5px] bg-transparent outline-none focus:border-[#166EE1]"
         :style="{ borderColor: 'var(--nc-border-subtle)', color: 'var(--nc-text-primary)' }"
         @keydown.esc.prevent="$emit('cancel')"
       />
       <div class="max-h-[180px] overflow-y-auto space-y-0.5">
-        <div v-if="loadingLinks" class="py-3 text-center text-xs opacity-60">Loading...</div>
+        <div v-if="loadingLinks" class="py-3 text-center text-xs opacity-60">{{ $t('common.loading') }}</div>
         <div v-else-if="filteredTargetRecords.length === 0" class="py-3 text-center text-xs opacity-60">
-          No matching records
+          {{ $t('grid.editor.noMatchingRecords') }}
         </div>
         <button
           v-for="rec in filteredTargetRecords"
@@ -148,8 +150,8 @@
         </button>
       </div>
       <div class="pt-1.5 border-t flex justify-end gap-1.5" :style="{ borderColor: 'var(--nc-border-subtle)' }">
-        <a-button size="small" @click="$emit('cancel')">Cancel</a-button>
-        <a-button size="small" type="primary" @click="commit([...linkedIds])">Save</a-button>
+        <a-button size="small" @click="$emit('cancel')">{{ $t('common.cancel') }}</a-button>
+        <a-button size="small" type="primary" @click="commit([...linkedIds])">{{ $t('common.save') }}</a-button>
       </div>
     </div>
 
@@ -295,10 +297,11 @@
         ref="inputEl"
         v-model="draft"
         type="text"
-        placeholder="Name or email..."
+        :placeholder="$t('grid.editor.nameOrEmail')"
         class="w-full h-[32px] px-2.5 rounded-[6px] border text-[13px] bg-transparent outline-none focus:border-[#166EE1]"
         :style="{ borderColor: 'var(--nc-border-subtle)', color: 'var(--nc-text-primary)' }"
-        @keydown.enter.prevent="commit(draft)"
+        @keydown.shift.enter.prevent="commit(draft, 'shift-enter')"
+        @keydown.enter.exact.prevent="commit(draft)"
         @keydown.esc.prevent="$emit('cancel')"
       />
       <button
@@ -487,7 +490,8 @@
           :type="field.uidt === UITypes.Email ? 'email' : field.uidt === UITypes.URL ? 'url' : 'tel'"
           class="flex-1 min-w-0 h-full bg-transparent border-0 outline-none text-[13.5px]"
           :style="{ color: 'var(--nc-text-primary)' }"
-          @keydown.enter.prevent="commit(draft)"
+          @keydown.shift.enter.prevent="commit(draft, 'shift-enter')"
+          @keydown.enter.exact.prevent="commit(draft)"
           @keydown.tab.prevent="commit(draft, 'tab')"
           @keydown.esc.prevent="$emit('cancel')"
           @blur="commit(draft)"
@@ -527,8 +531,8 @@
       <div class="flex items-center justify-between gap-2">
         <span class="text-[11px] opacity-55">Ctrl+Enter to save</span>
         <div class="flex gap-1.5">
-          <a-button size="small" @click="$emit('cancel')">Cancel</a-button>
-          <a-button size="small" type="primary" :disabled="Boolean(jsonValidationError)" @click="commitLongOrJson()">Save</a-button>
+          <a-button size="small" @click="$emit('cancel')">{{ $t('common.cancel') }}</a-button>
+          <a-button size="small" type="primary" :disabled="Boolean(jsonValidationError)" @click="commitLongOrJson()">{{ $t('common.save') }}</a-button>
         </div>
       </div>
     </div>
@@ -542,7 +546,8 @@
       placeholder="h:mm"
       class="w-full px-2.5 bg-transparent border-0 outline-none text-[13.5px] text-right tabular-nums"
       :style="{ height: `${rect.height}px`, color: 'var(--nc-text-primary)' }"
-      @keydown.enter.prevent="commitDuration()"
+      @keydown.shift.enter.prevent="commitDuration('shift-enter')"
+      @keydown.enter.exact.prevent="commitDuration()"
       @keydown.tab.prevent="commitDuration('tab')"
       @keydown.esc.prevent="$emit('cancel')"
       @blur="commitDuration()"
@@ -569,7 +574,8 @@
         :min="field.options_json?.allow_negative === false ? 0 : undefined"
         class="flex-1 min-w-0 h-full bg-transparent border-0 outline-none text-[13.5px] text-right tabular-nums"
         :style="{ color: 'var(--nc-text-primary)' }"
-        @keydown.enter.prevent="commitNumeric()"
+        @keydown.shift.enter.prevent="commitNumeric('shift-enter')"
+        @keydown.enter.exact.prevent="commitNumeric()"
         @keydown.tab.prevent="commitNumeric('tab')"
         @keydown.esc.prevent="$emit('cancel')"
         @blur="commitNumeric()"
@@ -591,7 +597,8 @@
       type="text"
       class="w-full px-2.5 bg-transparent border-0 outline-none text-[13.5px]"
       :style="{ height: `${rect.height}px`, color: 'var(--nc-text-primary)' }"
-      @keydown.enter.prevent="commit(draft)"
+      @keydown.shift.enter.prevent="commit(draft, 'shift-enter')"
+      @keydown.enter.exact.prevent="commit(draft)"
       @keydown.tab.prevent="(e: KeyboardEvent) => commit(draft, e.shiftKey ? 'shift-tab' : 'tab')"
       @keydown.esc.prevent="$emit('cancel')"
       @blur="commit(draft)"
@@ -630,7 +637,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: 'commit', value: any, nextNav?: 'tab' | 'shift-tab'): void;
+  (e: 'commit', value: any, nextNav?: 'tab' | 'shift-tab' | 'shift-enter'): void;
   (e: 'live-change', value: any): void;
   (e: 'cancel'): void;
   (e: 'open-expanded'): void;
@@ -995,7 +1002,7 @@ const contactValidationHint = computed(() => {
   return '';
 });
 
-function commitNumeric(nextNav?: 'tab') {
+function commitNumeric(nextNav?: 'tab' | 'shift-enter') {
   if (draft.value === '' || draft.value === null || draft.value === undefined) {
     commit(null, nextNav);
     return;
@@ -1011,7 +1018,7 @@ function commitNumeric(nextNav?: 'tab') {
   commit(num, nextNav);
 }
 
-function commitDuration(nextNav?: 'tab') {
+function commitDuration(nextNav?: 'tab' | 'shift-enter') {
   const secs = parseDurationInput(draft.value);
   commit(secs, nextNav);
 }
@@ -1125,7 +1132,7 @@ function toggleMulti(val: string) {
   else multiValues.value.splice(idx, 1);
 }
 
-function commit(val: any, nextNav?: 'tab' | 'shift-tab') {
+function commit(val: any, nextNav?: 'tab' | 'shift-tab' | 'shift-enter') {
   if (committed) return;
   committed = true;
   emit('commit', val, nextNav);

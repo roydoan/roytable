@@ -383,6 +383,87 @@ export class DashboardsService {
       };
     }
 
+    // 2b. Pivot Table (Row x Column matrix with Row/Col/Grand totals)
+    if (widget.type === 'pivot') {
+      const rowField = cfg.rowField || cfg.xField || '';
+      const colField = cfg.colField || cfg.splitByField || '';
+      const metric = cfg.aggregation || 'count'; // count | sum | avg | min | max
+      const summaryField = cfg.summaryField || cfg.yField || '';
+      const normalizeGroupVal = (raw: any): string => {
+        if (raw === null || raw === undefined || raw === '') return '(Empty)';
+        if (Array.isArray(raw)) {
+          if (raw.length === 0) return '(Empty)';
+          const first = raw[0];
+          return typeof first === 'object' && first ? String(first.title || first.name || first.id) : String(first);
+        }
+        if (typeof raw === 'object') return String(raw.title || raw.name || raw.id || '(Empty)');
+        return String(raw);
+      };
+
+      const rowSet = new Set<string>();
+      const colSet = new Set<string>();
+      const cellBuckets = new Map<string, Map<string, any[]>>();
+      const rowAllBuckets = new Map<string, any[]>();
+      const colAllBuckets = new Map<string, any[]>();
+      const allVals: any[] = [];
+
+      for (const r of records) {
+        const rk = rowField ? normalizeGroupVal(r[rowField]) : 'All';
+        const ck = colField ? normalizeGroupVal(r[colField]) : 'Total';
+        rowSet.add(rk);
+        colSet.add(ck);
+        const val = metric === 'count' ? 1 : r[summaryField];
+
+        if (!cellBuckets.has(rk)) cellBuckets.set(rk, new Map());
+        const rMap = cellBuckets.get(rk)!;
+        if (!rMap.has(ck)) rMap.set(ck, []);
+        rMap.get(ck)!.push(val);
+
+        if (!rowAllBuckets.has(rk)) rowAllBuckets.set(rk, []);
+        rowAllBuckets.get(rk)!.push(val);
+        if (!colAllBuckets.has(ck)) colAllBuckets.set(ck, []);
+        colAllBuckets.get(ck)!.push(val);
+        allVals.push(val);
+      }
+
+      const rowLabels = Array.from(rowSet);
+      const colLabels = Array.from(colSet);
+      const matrix: Record<string, Record<string, number>> = {};
+      const rowTotals: Record<string, number> = {};
+      const colTotals: Record<string, number> = {};
+
+      for (const rk of rowLabels) {
+        matrix[rk] = {};
+        for (const ck of colLabels) {
+          const arr = cellBuckets.get(rk)?.get(ck) || [];
+          matrix[rk][ck] = arr.length === 0 ? 0 : this.computeAggregate(arr, metric);
+        }
+        rowTotals[rk] = this.computeAggregate(rowAllBuckets.get(rk) || [], metric);
+      }
+      for (const ck of colLabels) {
+        colTotals[ck] = this.computeAggregate(colAllBuckets.get(ck) || [], metric);
+      }
+      const grandTotal = this.computeAggregate(allVals, metric);
+
+      return {
+        widgetId: widget.id,
+        type: 'pivot',
+        totalRecords: records.length,
+        pivot: {
+          rowField,
+          colField,
+          metric,
+          summaryField,
+          rowLabels,
+          colLabels,
+          matrix,
+          rowTotals,
+          colTotals,
+          grandTotal,
+        },
+      } as any;
+    }
+
     // 3. Grouped Charts: Bar, Line (with optional secondary Y-axis), Pie, Donut, Funnel
     const xField = cfg.xField;
     const includeEmpty = cfg.includeEmpty !== false;

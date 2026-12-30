@@ -32,6 +32,9 @@ export type GridRenderRow =
       groupKey: string;
     }
   | {
+      kind: 'table-add';
+    }
+  | {
       kind: 'record';
       recordIndex: number;
       record: RecordDto;
@@ -64,6 +67,7 @@ export interface GridThemeColors {
 
 export interface GridHitResult {
   region:
+    | 'header-select-all'
     | 'header'
     | 'header-chevron'
     | 'resize'
@@ -73,6 +77,7 @@ export interface GridHitResult {
     | 'gutter-expand'
     | 'group-header'
     | 'group-add'
+    | 'table-add'
     | 'fill-handle'
     | 'cell'
     | 'footer'
@@ -107,8 +112,11 @@ export interface GridRenderState {
   hoverFooterColIdx?: number;
   hoverLink?: { row: number; col: number; href: string } | null;
   selectedColIdx?: number | null;
+  selectedColIndices?: Set<number>;
   activeCell: GridCellCoord | null;
   selectionRange: GridSelectionRange | null;
+  extraSelectionRanges?: GridSelectionRange[];
+  selectionStatusText?: string;
   rowColors: Record<string, string>;
   cellColors: Record<string, Record<string, string>>;
   findMatchCellSet?: Set<string>;

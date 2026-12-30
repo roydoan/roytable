@@ -194,7 +194,8 @@
               data-draggable="true"
               class="nc-kanban-item rounded-[6px] overflow-hidden cursor-grab active:cursor-grabbing transition-all"
               :style="{
-                backgroundColor: kanbanCardFindBg(element.id) || rowColors[String(element.id)] || 'var(--nc-bg-elevated)',
+                backgroundColor: kanbanCardFindBg(element.id) || 'var(--nc-bg-elevated)',
+                borderLeft: rowColors[String(element.id)] ? `4px solid ${rowColors[String(element.id)]}` : undefined,
                 boxShadow: uiStore.activeFindMatch?.recordId === String(element.id) ? '0 0 0 2px #f97316' : 'var(--elevation-low)',
                 opacity: draggingRowId === String(element.id) ? 0.5 : 1,
                 borderTop: dragOverCardId === String(element.id) ? '2px solid #166EE1' : '2px solid transparent',
@@ -362,9 +363,11 @@ const props = withDefaults(
     fields: FieldDto[];
     records: RecordDto[];
     rowColors?: Record<string, string>;
+    viewMeta?: Record<string, any> | null;
   }>(),
   {
     rowColors: () => ({}),
+    viewMeta: null,
   },
 );
 
@@ -399,6 +402,7 @@ const emit = defineEmits<{
   (e: 'expand-record', record: RecordDto): void;
   (e: 'create-record', defaults: Record<string, any>): void;
   (e: 'record-context-menu', record: RecordDto, event: MouseEvent): void;
+  (e: 'save-meta', metaPatch: Record<string, any>): void;
 }>();
 
 const { t } = useI18n();
@@ -423,6 +427,78 @@ const coverFit = ref<'cover' | 'contain'>('cover');
 const fieldOrderIds = ref<string[]>([]);
 const hiddenCardFieldIds = ref<Set<string>>(new Set());
 const dragFieldIdx = ref<number | null>(null);
+
+let hydratingKanbanMeta = false;
+let saveKanbanTimer: ReturnType<typeof setTimeout> | null = null;
+
+function hydrateKanbanMeta(meta?: Record<string, any> | null) {
+  hydratingKanbanMeta = true;
+  if (meta && typeof meta === 'object') {
+    if (typeof meta.kanbanStackFieldId === 'string' && meta.kanbanStackFieldId) {
+      stackFieldId.value = meta.kanbanStackFieldId;
+    }
+    if (meta.kanbanSummaryFieldTitle !== undefined) {
+      summaryFieldTitle.value = meta.kanbanSummaryFieldTitle || undefined;
+    }
+    if (typeof meta.kanbanHideEmpty === 'boolean') hideEmptyStacks.value = meta.kanbanHideEmpty;
+    if (typeof meta.kanbanAutoCollapseEmpty === 'boolean') autoCollapseEmpty.value = meta.kanbanAutoCollapseEmpty;
+    if (typeof meta.kanbanShowFieldLabels === 'boolean') showFieldLabels.value = meta.kanbanShowFieldLabels;
+    if (typeof meta.kanbanWrapLongText === 'boolean') wrapLongText.value = meta.kanbanWrapLongText;
+    if (meta.kanbanCoverFieldTitle !== undefined) {
+      coverFieldTitle.value = meta.kanbanCoverFieldTitle || undefined;
+    }
+    if (meta.kanbanCoverFit === 'cover' || meta.kanbanCoverFit === 'contain') {
+      coverFit.value = meta.kanbanCoverFit;
+    }
+    if (Array.isArray(meta.kanbanFieldOrderIds)) {
+      fieldOrderIds.value = [...meta.kanbanFieldOrderIds];
+    }
+    if (Array.isArray(meta.kanbanHiddenFieldIds)) {
+      hiddenCardFieldIds.value = new Set(meta.kanbanHiddenFieldIds);
+    }
+  }
+  nextTick(() => {
+    hydratingKanbanMeta = false;
+  });
+}
+
+watch(() => props.viewMeta, (m) => hydrateKanbanMeta(m), { immediate: true });
+
+function scheduleSaveKanbanMeta() {
+  if (hydratingKanbanMeta) return;
+  if (saveKanbanTimer) clearTimeout(saveKanbanTimer);
+  saveKanbanTimer = setTimeout(() => {
+    emit('save-meta', {
+      kanbanStackFieldId: stackFieldId.value || null,
+      kanbanSummaryFieldTitle: summaryFieldTitle.value || null,
+      kanbanHideEmpty: hideEmptyStacks.value,
+      kanbanAutoCollapseEmpty: autoCollapseEmpty.value,
+      kanbanShowFieldLabels: showFieldLabels.value,
+      kanbanWrapLongText: wrapLongText.value,
+      kanbanCoverFieldTitle: coverFieldTitle.value || null,
+      kanbanCoverFit: coverFit.value,
+      kanbanFieldOrderIds: [...fieldOrderIds.value],
+      kanbanHiddenFieldIds: Array.from(hiddenCardFieldIds.value),
+    });
+  }, 120);
+}
+
+watch(
+  [
+    stackFieldId,
+    summaryFieldTitle,
+    hideEmptyStacks,
+    autoCollapseEmpty,
+    showFieldLabels,
+    wrapLongText,
+    coverFieldTitle,
+    coverFit,
+    fieldOrderIds,
+    hiddenCardFieldIds,
+  ],
+  () => scheduleSaveKanbanMeta(),
+  { deep: true },
+);
 
 const stackableFields = computed(() => {
   const preferred = props.fields.filter((f) =>

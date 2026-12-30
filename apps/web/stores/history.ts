@@ -25,6 +25,17 @@ export type HistoryEntry =
       fieldTitle: string;
       oldValue: any;
       newValue: any;
+    }
+  | {
+      kind: 'batch-date-cascade';
+      baseId: string;
+      tableId: string;
+      viewId?: string | null;
+      changes: Array<{
+        rowId: string | number;
+        oldPatch: Record<string, any>;
+        newPatch: Record<string, any>;
+      }>;
     };
 
 export const useHistoryStore = defineStore('history', () => {
@@ -111,6 +122,12 @@ export const useHistoryStore = defineStore('history', () => {
         });
         await refreshView(entry.baseId, entry.tableId, entry.viewId);
         redoStack.value = [...redoStack.value, entry];
+      } else if (entry.kind === 'batch-date-cascade') {
+        for (const ch of entry.changes) {
+          await baseStore.updateRecord(entry.baseId, entry.tableId, ch.rowId, ch.oldPatch);
+        }
+        await refreshView(entry.baseId, entry.tableId, entry.viewId);
+        redoStack.value = [...redoStack.value, entry];
       }
       showToast(doneLabel, false);
       return true;
@@ -145,6 +162,12 @@ export const useHistoryStore = defineStore('history', () => {
         await baseStore.updateRecord(entry.baseId, entry.tableId, entry.rowId, {
           [entry.fieldTitle]: entry.newValue,
         });
+        await refreshView(entry.baseId, entry.tableId, entry.viewId);
+        undoStack.value = [...undoStack.value, entry];
+      } else if (entry.kind === 'batch-date-cascade') {
+        for (const ch of entry.changes) {
+          await baseStore.updateRecord(entry.baseId, entry.tableId, ch.rowId, ch.newPatch);
+        }
         await refreshView(entry.baseId, entry.tableId, entry.viewId);
         undoStack.value = [...undoStack.value, entry];
       }
