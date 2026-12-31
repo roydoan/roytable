@@ -1,6 +1,8 @@
 import type { FieldDto, RecordDto } from '../types/phase1';
 import { UITypes } from '../types/index';
 import type {
+  DateConditionValue,
+  DateFilterMode,
   DependencyLinkType,
   FormConditionRule,
   FormFieldMeta,
@@ -678,6 +680,131 @@ export function computeCriticalPath(params: {
 }
 
 // ============================================================================
+// SMART CONDITION DATE & COMPLETENESS EVALUATION HELPERS
+// ============================================================================
+
+const VALUE_FREE_CONDITION_OPS = new Set([
+  'isBlank',
+  'isNotBlank',
+  'is_empty',
+  'is_not_empty',
+  'isChecked',
+  'isUnchecked',
+]);
+
+const RELATIVE_FIXED_DATE_MODES = new Set<DateFilterMode>([
+  'today',
+  'tomorrow',
+  'yesterday',
+  'one_week_ago',
+  'one_week_from_now',
+  'one_month_ago',
+  'one_month_from_now',
+]);
+
+export function parseConditionDateValue(raw: unknown): DateConditionValue {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw) && 'mode' in (raw as any)) {
+    const obj = raw as any;
+    const mode = String(obj.mode || 'exact_date') as DateFilterMode;
+    return {
+      mode,
+      date: obj.date ?? '',
+      days: obj.days ?? null,
+    };
+  }
+  const str = raw === null || raw === undefined ? '' : String(raw).trim();
+  if (!str) return { mode: 'exact_date', date: '' };
+  if (str.toLowerCase() === '$today') return { mode: 'today' };
+  if (str.toLowerCase() === '$tomorrow') return { mode: 'tomorrow' };
+  if (str.toLowerCase() === '$yesterday') return { mode: 'yesterday' };
+  if (str.startsWith('{') && str.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(str);
+      if (parsed && typeof parsed === 'object' && parsed.mode) {
+        return {
+          mode: parsed.mode as DateFilterMode,
+          date: parsed.date ?? '',
+          days: parsed.days ?? null,
+        };
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return { mode: 'exact_date', date: str };
+}
+
+export function resolveConditionDateUtc(raw: unknown, nowDate?: Date): Date | null {
+  const parsed = parseConditionDateValue(raw);
+  const baseNow = nowDate || new Date();
+  const todayUtc = new Date(Date.UTC(baseNow.getFullYear(), baseNow.getMonth(), baseNow.getDate()));
+
+  switch (parsed.mode) {
+    case 'today':
+      return todayUtc;
+    case 'tomorrow':
+      return addDaysUtc(todayUtc, 1);
+    case 'yesterday':
+      return addDaysUtc(todayUtc, -1);
+    case 'one_week_ago':
+      return addDaysUtc(todayUtc, -7);
+    case 'one_week_from_now':
+      return addDaysUtc(todayUtc, 7);
+    case 'one_month_ago': {
+      const d = new Date(todayUtc.getTime());
+      d.setUTCMonth(d.getUTCMonth() - 1);
+      return d;
+    }
+    case 'one_month_from_now': {
+      const d = new Date(todayUtc.getTime());
+      d.setUTCMonth(d.getUTCMonth() + 1);
+      return d;
+    }
+    case 'days_ago': {
+      if (parsed.days === null || parsed.days === undefined || String(parsed.days).trim() === '') {
+        return null;
+      }
+      const n = Number(parsed.days);
+      if (!Number.isFinite(n)) return null;
+      return addDaysUtc(todayUtc, -n);
+    }
+    case 'days_from_now': {
+      if (parsed.days === null || parsed.days === undefined || String(parsed.days).trim() === '') {
+        return null;
+      }
+      const n = Number(parsed.days);
+      if (!Number.isFinite(n)) return null;
+      return addDaysUtc(todayUtc, n);
+    }
+    case 'exact_date':
+    default: {
+      if (!parsed.date || String(parsed.date).trim() === '') return null;
+      return parseIsoDate(parsed.date);
+    }
+  }
+}
+
+export function isConditionValueComplete(
+  op: string | null | undefined,
+  rawTarget: unknown,
+  isDateField = false,
+): boolean {
+  const normOp = String(op || 'eq');
+  if (VALUE_FREE_CONDITION_OPS.has(normOp)) return true;
+
+  if (isDateField) {
+    const parsed = parseConditionDateValue(rawTarget);
+    if (RELATIVE_FIXED_DATE_MODES.has(parsed.mode)) return true;
+    return resolveConditionDateUtc(parsed) !== null;
+  }
+
+  if (rawTarget === null || rawTarget === undefined) return false;
+  if (typeof rawTarget === 'string' && rawTarget.trim() === '') return false;
+  if (Array.isArray(rawTarget) && rawTarget.length === 0) return false;
+  return true;
+}
+
+// ============================================================================
 // M3.4 — FORM CONDITIONAL VISIBILITY & VALIDATION ENGINE
 // ============================================================================
 
@@ -689,29 +816,94 @@ export function evaluateFormConditionRule(
   const field = fieldsById.get(rule.fieldId);
   const key = field?.title || rule.fieldTitle || rule.fieldId;
   const raw = values[key] ?? (field ? values[field.column_name] : undefined);
+  const isDate = field
+    ? [UITypes.Date, UITypes.DateTime, UITypes.CreatedTime, UITypes.LastModifiedTime].includes(
+        field.uidt,
+      )
+    : false;
+
+  if (!isConditionValueComplete(rule.op, rule.value, isDate)) {
+    return true;
+  }
+
   const isEmpty =
     raw === null ||
     raw === undefined ||
     raw === '' ||
     (Array.isArray(raw) && raw.length === 0);
 
+  if (isDate) {
+    if (rule.op === 'isBlank') return isEmpty;
+    if (rule.op === 'isNotBlank') return !isEmpty;
+    const rowDate = parseIsoDate(raw);
+    const tgtDate = resolveConditionDateUtc(rule.value);
+    if (!tgtDate) return true;
+    if (!rowDate) return rule.op === 'neq';
+    const rt = rowDate.getTime();
+    const tt = tgtDate.getTime();
+    switch (rule.op) {
+      case 'eq':
+        return rt === tt;
+      case 'neq':
+        return rt !== tt;
+      case 'isBefore':
+      case 'lt':
+        return rt < tt;
+      case 'isAfter':
+      case 'gt':
+        return rt > tt;
+      case 'isOnOrBefore':
+      case 'lte':
+        return rt <= tt;
+      case 'isOnOrAfter':
+      case 'gte':
+        return rt >= tt;
+      default:
+        return true;
+    }
+  }
+
   switch (rule.op) {
     case 'isBlank':
       return isEmpty;
     case 'isNotBlank':
       return !isEmpty;
+    case 'isChecked':
+      return Boolean(raw);
+    case 'isUnchecked':
+      return !raw;
     case 'eq':
       return String(raw ?? '').toLowerCase() === String(rule.value ?? '').toLowerCase();
     case 'neq':
       return String(raw ?? '').toLowerCase() !== String(rule.value ?? '').toLowerCase();
     case 'contains':
+    case 'like':
       return String(raw ?? '').toLowerCase().includes(String(rule.value ?? '').toLowerCase());
     case 'notContains':
+    case 'notLike':
       return !String(raw ?? '').toLowerCase().includes(String(rule.value ?? '').toLowerCase());
+    case 'anyOf': {
+      const set = Array.isArray(rule.value)
+        ? rule.value.map((x) => String(x).toLowerCase())
+        : String(rule.value ?? '').split(',').map((s) => s.trim().toLowerCase());
+      const vals = Array.isArray(raw) ? raw.map((x) => String(x).toLowerCase()) : [String(raw ?? '').toLowerCase()];
+      return vals.some((v) => set.includes(v));
+    }
+    case 'notAnyOf': {
+      const set = Array.isArray(rule.value)
+        ? rule.value.map((x) => String(x).toLowerCase())
+        : String(rule.value ?? '').split(',').map((s) => s.trim().toLowerCase());
+      const vals = Array.isArray(raw) ? raw.map((x) => String(x).toLowerCase()) : [String(raw ?? '').toLowerCase()];
+      return !vals.some((v) => set.includes(v));
+    }
     case 'gt':
       return !isEmpty && Number(raw) > Number(rule.value);
     case 'lt':
       return !isEmpty && Number(raw) < Number(rule.value);
+    case 'gte':
+      return !isEmpty && Number(raw) >= Number(rule.value);
+    case 'lte':
+      return !isEmpty && Number(raw) <= Number(rule.value);
     default:
       return true;
   }

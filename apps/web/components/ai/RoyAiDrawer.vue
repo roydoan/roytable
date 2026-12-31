@@ -381,7 +381,7 @@ function scrollChatToBottom() {
   });
 }
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const quickPrompts = computed(() => [
   t('phase7.nocoAi.quickPrompt1'),
   t('phase7.nocoAi.quickPrompt2'),
@@ -498,9 +498,9 @@ function renderMarkdown(raw: string): string {
 async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text);
-    message.success('Copied to clipboard');
+    message.success(t('pass2.copiedToClipboard'));
   } catch {
-    message.warning('Could not copy automatically');
+    message.warning(t('pass2.copyFailed'));
   }
 }
 
@@ -584,6 +584,18 @@ async function deleteCurrentSession() {
   }
 }
 
+async function refreshBaseAndActiveView() {
+  if (!baseStore.currentBase) return;
+  await baseStore.loadBase(baseStore.currentBase.workspace_id, baseStore.currentBase.id);
+  if (baseStore.activeTable?.id && viewStore.activeView?.id) {
+    await viewStore.fetchViewRecords(
+      baseStore.currentBase.id,
+      baseStore.activeTable.id,
+      viewStore.activeView.id,
+    );
+  }
+}
+
 async function sendChat() {
   if (!draftPrompt.value.trim() || sending.value) return;
   const s = await ensureSession();
@@ -610,6 +622,7 @@ async function sendChat() {
   const payload = {
     message: text,
     activeTableId: baseStore.activeTable?.id,
+    locale: locale.value,
     ...(selectedProvider.value ? { provider: selectedProvider.value as AiProviderType } : {}),
   };
 
@@ -632,9 +645,7 @@ async function sendChat() {
       sessions.value = [res.session, ...sessions.value.filter((x) => x.id !== res.session.id)];
       messages.value = Array.isArray(res.session.messages_json) ? res.session.messages_json : [];
       scrollChatToBottom();
-      if (baseStore.currentBase) {
-        await baseStore.loadBase(baseStore.currentBase.workspace_id, baseStore.currentBase.id);
-      }
+      await refreshBaseAndActiveView();
       return;
     }
 
@@ -705,7 +716,7 @@ async function sendChat() {
         streamingSteps.value = [];
         scrollChatToBottom();
       } else if (eventName === 'error') {
-        message.error(parsed.message || 'RoyAI streaming failed');
+        message.error(parsed.message || t('pass2.aiStreamFailed'));
       }
     };
 
@@ -737,11 +748,9 @@ async function sendChat() {
       }
     }
 
-    if (baseStore.currentBase) {
-      await baseStore.loadBase(baseStore.currentBase.workspace_id, baseStore.currentBase.id);
-    }
+    await refreshBaseAndActiveView();
   } catch (e: any) {
-    message.error(e?.data?.message || e?.message || 'RoyAI request failed');
+    message.error(e?.data?.message || e?.message || t('pass2.aiRequestFailed'));
   } finally {
     isStreaming.value = false;
     sending.value = false;
@@ -754,16 +763,16 @@ async function resolveConfirmation(confirmationId: string, approve: boolean) {
   try {
     const res = await api.post<{ session: AiChatSessionDto }>(
       `/api/v1/ai/sessions/${session.value.id}/confirm`,
-      { confirmationId, approve },
+      { confirmationId, approve, locale: locale.value },
     );
     session.value = res.session;
     messages.value = Array.isArray(res.session.messages_json) ? res.session.messages_json : [];
     scrollChatToBottom();
-    if (approve && baseStore.currentBase) {
-      await baseStore.loadBase(baseStore.currentBase.workspace_id, baseStore.currentBase.id);
+    if (approve) {
+      await refreshBaseAndActiveView();
     }
   } catch (e: any) {
-    message.error(e?.data?.message || e?.message || 'Confirmation failed');
+    message.error(e?.data?.message || e?.message || t('pass2.aiConfirmFailed'));
   } finally {
     confirmingId.value = null;
   }

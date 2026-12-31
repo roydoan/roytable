@@ -1,75 +1,115 @@
 <template>
   <div class="nc-calendar-container flex-1 min-h-0 flex flex-col overflow-hidden">
-    <!-- Custom Calendar Toolbar (44px height, 8 Layouts, 3 Weekend Modes, 5 Event Themes, Multi-Date Field) -->
-    <div
-      class="px-4 min-h-[44px] py-1.5 border-b flex flex-wrap items-center justify-between gap-2 shrink-0"
-      :style="{ backgroundColor: 'var(--nc-bg-elevated)', borderColor: 'var(--nc-grid-line)' }"
-    >
-      <div class="flex items-center gap-1.5 flex-wrap">
-        <a-button size="small" @click="goToday">{{ $t('cal3.today') }}</a-button>
-        <a-button
-          v-if="hasAnyDatedRecord"
-          size="small"
-          class="nc-cal-jump-data-btn"
-          @click="jumpToData"
-        >
-          {{ $t('batch4.jumpToData') }}
-        </a-button>
-        <a-button size="small" @click="shiftPeriod(-1)">&lt;</a-button>
-        <a-button size="small" @click="shiftPeriod(1)">&gt;</a-button>
-        <span class="text-[13.5px] font-semibold px-2" :style="{ color: 'var(--nc-text-primary)' }">
+    <!-- Unified Single 44px Airtable-Style Calendar Controls (teleported into #nc-view-inline-controls-host) -->
+    <Teleport v-if="inlineHostReady" to="#nc-view-inline-controls-host">
+      <div class="flex items-center gap-1" data-testid="calendar-unified-controls">
+        <!-- Calendar Date Range & Display Settings Popover -->
+        <a-popover trigger="click" placement="bottomLeft">
+          <template #content>
+            <div class="w-72 space-y-2.5 text-xs p-0.5">
+              <div class="font-semibold text-[13px]">{{ $t('cal3.dateRangeBtn') }}</div>
+              <div>
+                <label class="block text-[11px] font-medium mb-1">{{ $t('cal3.dateField') }}</label>
+                <a-select v-model:value="dateFieldTitle" size="small" class="w-full" data-testid="cal-start-date-select">
+                  <a-select-option v-for="df in dateFields" :key="df.id" :value="df.title">
+                    {{ df.title }}
+                  </a-select-option>
+                  <a-select-option value="created_at">{{ $t('cal3.createdTime') }}</a-select-option>
+                </a-select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium mb-1">{{ $t('pass2.calEndDateField') }}</label>
+                <a-select v-model:value="endDateFieldTitle" size="small" class="w-full" data-testid="cal-end-date-select">
+                  <a-select-option value="__none__">{{ $t('pass2.calEndDateNone') }}</a-select-option>
+                  <a-select-option v-for="df in dateFields" :key="`end-${df.id}`" :value="df.title">
+                    {{ df.title }}
+                  </a-select-option>
+                </a-select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium mb-1">{{ $t('cal3.layoutMode') }}</label>
+                <a-select v-model:value="layoutMode" size="small" class="w-full nc-cal-mode-select">
+                  <a-select-option value="day">{{ $t('p1.calendar.modeDay') }}</a-select-option>
+                  <a-select-option value="3days">{{ $t('p1.calendar.mode3Day') }}</a-select-option>
+                  <a-select-option value="week">{{ $t('p1.calendar.modeWeek') }}</a-select-option>
+                  <a-select-option value="2weeks">{{ $t('p1.calendar.mode2Week') }}</a-select-option>
+                  <a-select-option value="month">{{ $t('p1.calendar.modeMonth') }}</a-select-option>
+                  <a-select-option value="6weeks">{{ $t('p1.calendar.mode6Weeks') }}</a-select-option>
+                  <a-select-option value="year">{{ $t('p1.calendar.modeYear') }}</a-select-option>
+                  <a-select-option value="custom">{{ $t('p1.calendar.modeCustom') }}</a-select-option>
+                </a-select>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] font-medium mb-1">{{ $t('cal3.weekendMode') }}</label>
+                  <a-select v-model:value="weekendMode" size="small" class="w-full">
+                    <a-select-option value="show">{{ $t('cal3.showWeekends') }}</a-select-option>
+                    <a-select-option value="collapse">{{ $t('cal3.collapseWeekends') }}</a-select-option>
+                    <a-select-option value="hide">{{ $t('cal3.hideWeekends') }}</a-select-option>
+                  </a-select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium mb-1">{{ $t('cal3.eventTheme') }}</label>
+                  <a-select v-model:value="eventTheme" size="small" class="w-full">
+                    <a-select-option value="bordered">{{ $t('cal3.themeBordered') }}</a-select-option>
+                    <a-select-option value="dot">{{ $t('cal3.themeDot') }}</a-select-option>
+                    <a-select-option value="solid">{{ $t('cal3.themeSolid') }}</a-select-option>
+                    <a-select-option value="minimal">{{ $t('cal3.themeMinimal') }}</a-select-option>
+                    <a-select-option value="pill">{{ $t('cal3.themePill') }}</a-select-option>
+                  </a-select>
+                </div>
+              </div>
+            </div>
+          </template>
+          <button
+            type="button"
+            class="nc-toolbar-btn nc-ghost-btn"
+            data-testid="cal-settings-btn"
+          >
+            <CalendarDays class="w-3.5 h-3.5 opacity-75" />
+            <span class="max-w-[180px] truncate">
+              {{ endDateFieldTitle && endDateFieldTitle !== '__none__' ? `${dateFieldTitle} → ${endDateFieldTitle}` : dateFieldTitle }}
+            </span>
+          </button>
+        </a-popover>
+
+        <div class="w-[1px] h-4 mx-0.5 shrink-0" :style="{ backgroundColor: 'var(--nc-border-subtle)' }" />
+
+        <button type="button" class="nc-toolbar-btn nc-ghost-btn !px-1.5" @click="shiftPeriod(-1)">
+          <ChevronLeft class="w-3.5 h-3.5" />
+        </button>
+        <span class="text-[12.5px] font-semibold px-1.5 whitespace-nowrap" :style="{ color: 'var(--nc-text-primary)' }">
           {{ periodLabel }}
         </span>
+        <button type="button" class="nc-toolbar-btn nc-ghost-btn !px-1.5" @click="shiftPeriod(1)">
+          <ChevronRight class="w-3.5 h-3.5" />
+        </button>
 
-        <!-- 8 Layout Modes (incl. 3 day & 2 week) -->
-        <a-select v-model:value="layoutMode" size="small" style="width: 118px" class="nc-cal-mode-select">
-          <a-select-option value="day">{{ $t('p1.calendar.modeDay') }}</a-select-option>
-          <a-select-option value="3days">{{ $t('p1.calendar.mode3Day') }}</a-select-option>
-          <a-select-option value="week">{{ $t('p1.calendar.modeWeek') }}</a-select-option>
-          <a-select-option value="2weeks">{{ $t('p1.calendar.mode2Week') }}</a-select-option>
-          <a-select-option value="month">{{ $t('p1.calendar.modeMonth') }}</a-select-option>
-          <a-select-option value="6weeks">{{ $t('p1.calendar.mode6Weeks') }}</a-select-option>
-          <a-select-option value="year">{{ $t('p1.calendar.modeYear') }}</a-select-option>
-          <a-select-option value="custom">{{ $t('p1.calendar.modeCustom') }}</a-select-option>
-        </a-select>
+        <button type="button" class="nc-toolbar-btn nc-ghost-btn" @click="goToday">
+          <span>{{ $t('cal3.today') }}</span>
+        </button>
 
-        <!-- 3 Weekend Modes -->
-        <a-select v-model:value="weekendMode" size="small" style="width: 148px">
-          <a-select-option value="show">{{ $t('cal3.showWeekends') }}</a-select-option>
-          <a-select-option value="collapse">{{ $t('cal3.collapseWeekends') }}</a-select-option>
-          <a-select-option value="hide">{{ $t('cal3.hideWeekends') }}</a-select-option>
-        </a-select>
+        <button
+          v-if="hasAnyDatedRecord"
+          type="button"
+          class="nc-toolbar-btn nc-ghost-btn nc-cal-jump-data-btn hidden xl:inline-flex"
+          @click="jumpToData"
+        >
+          <span>{{ $t('batch4.jumpToData') }}</span>
+        </button>
 
-        <!-- 5 Event Themes -->
-        <a-select v-model:value="eventTheme" size="small" style="width: 118px">
-          <a-select-option value="bordered">{{ $t('cal3.themeBordered') }}</a-select-option>
-          <a-select-option value="dot">{{ $t('cal3.themeDot') }}</a-select-option>
-          <a-select-option value="solid">{{ $t('cal3.themeSolid') }}</a-select-option>
-          <a-select-option value="minimal">{{ $t('cal3.themeMinimal') }}</a-select-option>
-          <a-select-option value="pill">{{ $t('cal3.themePill') }}</a-select-option>
-        </a-select>
-      </div>
-
-      <!-- Date Field Picker + Toggleable "See records" Sidebar Button (P1-6) -->
-      <div class="flex items-center gap-2 text-xs">
-        <span class="opacity-65">{{ $t('cal3.dateField') }}</span>
-        <a-select v-model:value="dateFieldTitle" size="small" style="width: 140px">
-          <a-select-option v-for="df in dateFields" :key="df.id" :value="df.title">
-            {{ df.title }}
-          </a-select-option>
-          <a-select-option value="created_at">{{ $t('cal3.createdTime') }}</a-select-option>
-        </a-select>
-        <a-button
-          size="small"
-          class="nc-cal-see-records-btn"
-          :type="recordsSidebarOpen ? 'primary' : 'default'"
+        <button
+          type="button"
+          class="nc-toolbar-btn nc-ghost-btn nc-cal-see-records-btn"
+          :style="recordsSidebarOpen ? { backgroundColor: '#e8f1fd', color: '#166ee1' } : {}"
           @click="recordsSidebarOpen = !recordsSidebarOpen"
         >
-          {{ recordsSidebarOpen ? $t('p1.calendar.hideRecords') : $t('p1.calendar.seeRecords') }}
-          ({{ records.length }})
-        </a-button>
+          <PanelRight class="w-3.5 h-3.5 opacity-75" />
+          <span class="hidden xl:inline">{{ recordsSidebarOpen ? $t('p1.calendar.hideRecords') : $t('p1.calendar.seeRecords') }}</span>
+          <span class="text-[11px] opacity-70">({{ records.length }})</span>
+        </button>
       </div>
-    </div>
+    </Teleport>
 
     <!-- Main Custom Vue DOM Calendar + Right Mini Month Picker -->
     <div class="flex-1 min-h-0 flex overflow-hidden">
@@ -111,102 +151,124 @@
           </div>
         </div>
 
-        <!-- Day Cells Matrix -->
-        <div
-          v-else
-          class="flex-1 grid auto-rows-fr"
-          :style="{ gridTemplateColumns: gridColTemplate }"
-        >
+        <!-- Week Rows Matrix (supports multi-day horizontal spanning bars!) -->
+        <div v-else class="flex-1 flex flex-col min-h-0">
           <div
-            v-for="day in visibleDays"
-            :key="day.iso"
-            :data-date="day.iso"
-            :data-calendar-date="day.iso"
-            class="nc-cal-day-cell min-h-[96px] p-1.5 border-r border-b flex flex-col gap-1 transition-colors select-none"
-            :style="{
-              borderColor: pointerDrag.active && pointerDrag.targetIso === day.iso ? '#166EE1' : 'var(--nc-grid-line)',
-              backgroundColor: pointerDrag.active && pointerDrag.targetIso === day.iso
-                ? 'var(--nc-sidebar-active-bg)'
-                : day.isCurrentMonth
-                  ? 'var(--nc-bg-elevated)'
-                  : 'var(--nc-grid-header-bg)',
-            }"
+            v-for="(week, wIdx) in visibleWeeks"
+            :key="`wk-${wIdx}`"
+            class="nc-cal-week-row relative flex-1 min-h-[112px] flex flex-col border-b last:border-b-0"
+            :style="{ borderColor: 'var(--nc-grid-line)' }"
           >
-            <div class="flex items-center justify-between text-[12px]">
-              <span
-                class="w-6 h-6 rounded-full flex items-center justify-center font-semibold tabular-nums"
-                :style="day.isToday ? { backgroundColor: 'var(--at-blue)', color: '#ffffff' } : { color: 'var(--nc-text-secondary)' }"
+            <!-- Underlying Day Cells Grid (full height drop-zones + top day number bar) -->
+            <div
+              class="absolute inset-0 grid"
+              :style="{ gridTemplateColumns: weekGridColTemplate(week) }"
+            >
+              <div
+                v-for="day in week.days"
+                :key="day.iso"
+                :data-date="day.iso"
+                :data-calendar-date="day.iso"
+                class="nc-cal-day-cell p-1.5 border-r last:border-r-0 flex flex-col justify-between transition-colors select-none"
+                :style="{
+                  borderColor: pointerDrag.active && pointerDrag.targetIso === day.iso ? '#166EE1' : 'var(--nc-grid-line)',
+                  backgroundColor: pointerDrag.active && pointerDrag.targetIso === day.iso
+                    ? 'var(--nc-sidebar-active-bg)'
+                    : day.isCurrentMonth
+                      ? 'var(--nc-bg-elevated)'
+                      : 'var(--nc-grid-header-bg)',
+                }"
               >
-                {{ day.date.getDate() }}
-              </span>
-              <button
-                type="button"
-                class="opacity-40 hover:opacity-100 border-0 bg-transparent cursor-pointer text-xs font-semibold"
-                :style="{ color: 'var(--at-blue)' }"
-                @click="$emit('create-record', { [dateFieldTitle]: day.iso })"
-              >
-                +
-              </button>
+                <div class="flex items-center justify-between text-[12px] relative z-[2]">
+                  <span
+                    class="w-6 h-6 rounded-full flex items-center justify-center font-semibold tabular-nums"
+                    :style="day.isToday ? { backgroundColor: 'var(--at-blue)', color: '#ffffff' } : { color: 'var(--nc-text-secondary)' }"
+                  >
+                    {{ day.date.getDate() }}
+                  </span>
+                  <button
+                    type="button"
+                    class="opacity-40 hover:opacity-100 border-0 bg-transparent cursor-pointer text-xs font-semibold"
+                    :style="{ color: 'var(--at-blue)' }"
+                    @click="$emit('create-record', { [dateFieldTitle]: day.iso })"
+                  >
+                    +
+                  </button>
+                </div>
+
+                <!-- Pointer-drag dashed drop preview inside destination day -->
+                <div
+                  v-if="pointerDrag.active && pointerDrag.targetIso === day.iso && pointerDrag.sourceIso !== day.iso"
+                  class="nc-cal-drop-preview h-[22px] px-2 rounded-[4px] border-2 border-dashed flex items-center text-[11.5px] font-medium truncate pointer-events-none relative z-[3]"
+                  style="border-color: #166EE1; background-color: rgba(22, 110, 225, 0.12); color: #166EE1"
+                >
+                  {{ pointerDrag.title }}
+                </div>
+              </div>
             </div>
 
-            <!-- Pointer-Draggable Event Chips (ZERO HTML5 ghost / ZERO red ⊘ cursor) + Dashed Drop Preview -->
-            <div class="space-y-1 overflow-hidden">
+            <!-- Multi-day & Single-day Event Lanes Overlay (CSS Grid ColSpan) -->
+            <div class="relative z-[1] mt-[30px] px-1 pb-1 space-y-1 pointer-events-none overflow-hidden">
               <div
-                v-for="ev in (eventsByIso[day.iso] || []).slice(0, 3)"
-                :key="ev.id"
-                class="nc-cal-card px-2 py-1 rounded-[4px] text-[12px] font-medium truncate cursor-grab active:cursor-grabbing flex items-center gap-1.5 transition-opacity select-none touch-none"
-                :style="{
-                  ...eventCardStyle(ev),
-                  opacity: pointerDrag.active && String(pointerDrag.recordId) === String(ev.id) ? 0.28 : 1,
-                }"
-                @pointerdown.left="startCalPointerDrag($event, ev, day.iso)"
-                @contextmenu.prevent="(e) => $emit('record-context-menu', ev, e)"
+                v-for="(lane, lIdx) in week.visibleLanes"
+                :key="`lane-${wIdx}-${lIdx}`"
+                class="grid gap-1"
+                :style="{ gridTemplateColumns: weekGridColTemplate(week) }"
               >
-                <span
-                  v-if="eventTheme === 'dot'"
-                  class="w-2 h-2 rounded-full shrink-0"
-                  style="background: var(--at-blue)"
-                />
-                <span class="truncate">{{ ev[displayFieldTitle] || `#${ev.id}` }}</span>
-              </div>
-
-              <!-- Crisp Airtable-style dashed target preview box inside hovered destination cell (never duplicates in source cell) -->
-              <div
-                v-if="pointerDrag.active && pointerDrag.targetIso === day.iso && pointerDrag.sourceIso !== day.iso"
-                class="nc-cal-drop-preview h-[24px] px-2 rounded-[4px] border-2 border-dashed flex items-center text-[11.5px] font-medium truncate pointer-events-none"
-                style="border-color: #166EE1; background-color: rgba(22, 110, 225, 0.1); color: #166EE1"
-              >
-                {{ pointerDrag.title }}
-              </div>
-
-              <a-popover
-                v-if="(eventsByIso[day.iso] || []).length > 3"
-                trigger="click"
-                placement="bottomLeft"
-              >
-                <template #content>
-                  <div class="w-[230px] space-y-1 p-0.5 max-h-[240px] overflow-y-auto">
-                    <div class="text-[11px] font-semibold opacity-65 px-1 pb-1">{{ day.iso }}</div>
-                    <div
-                      v-for="ev in eventsByIso[day.iso] || []"
-                      :key="`ov-${ev.id}`"
-                      class="px-2 py-1 rounded-[4px] text-[12px] font-medium truncate cursor-pointer"
-                      :style="eventCardStyle(ev)"
-                      @click="$emit('expand-record', ev)"
-                    >
-                      {{ ev[displayFieldTitle] || `#${ev.id}` }}
-                    </div>
-                  </div>
-                </template>
-                <button
-                  type="button"
-                  class="w-full text-left px-1.5 py-0.5 rounded text-[11px] font-semibold border-0 bg-transparent cursor-pointer hover:bg-[var(--nc-hover-bg)]"
-                  :style="{ color: 'var(--at-blue)' }"
-                  @click.stop
+                <div
+                  v-for="seg in lane"
+                  :key="`seg-${seg.ev.id}-${wIdx}`"
+                  :data-spanning="seg.isMultiDay ? 'true' : 'false'"
+                  :data-col-span="seg.colSpan"
+                  class="nc-cal-card pointer-events-auto h-[22px] px-2 text-[11.5px] font-medium truncate cursor-grab active:cursor-grabbing flex items-center gap-1.5 transition-opacity select-none touch-none"
+                  :style="{
+                    ...eventCardStyle(seg.ev),
+                    gridColumn: `${seg.startCol + 1} / span ${seg.colSpan}`,
+                    borderTopLeftRadius: seg.startsBeforeWeek ? '0px' : '4px',
+                    borderBottomLeftRadius: seg.startsBeforeWeek ? '0px' : '4px',
+                    borderTopRightRadius: seg.endsAfterWeek ? '0px' : '4px',
+                    borderBottomRightRadius: seg.endsAfterWeek ? '0px' : '4px',
+                    opacity: pointerDrag.active && String(pointerDrag.recordId) === String(seg.ev.id) ? 0.28 : 1,
+                  }"
+                  :title="seg.dateRangeLabel ? `${seg.ev[displayFieldTitle] || `#${seg.ev.id}`} (${seg.dateRangeLabel})` : String(seg.ev[displayFieldTitle] || `#${seg.ev.id}`)"
+                  @pointerdown.left="startCalPointerDrag($event, seg.ev, seg.startIso)"
+                  @contextmenu.prevent="(e) => $emit('record-context-menu', seg.ev, e)"
                 >
-                  {{ $t('cal3.moreCount', { count: (eventsByIso[day.iso] || []).length - 3 }) }}
-                </button>
-              </a-popover>
+                  <span
+                    v-if="eventTheme === 'dot'"
+                    class="w-2 h-2 rounded-full shrink-0"
+                    style="background: var(--at-blue)"
+                  />
+                  <span class="truncate">{{ seg.ev[displayFieldTitle] || `#${seg.ev.id}` }}</span>
+                </div>
+              </div>
+
+              <!-- Overflow +N More Trigger -->
+              <div v-if="week.overflowEvents.length > 0" class="flex justify-end px-1">
+                <a-popover trigger="click" placement="bottomRight">
+                  <template #content>
+                    <div class="w-[240px] space-y-1 p-0.5 max-h-[240px] overflow-y-auto">
+                      <div
+                        v-for="ev in week.overflowEvents"
+                        :key="`wov-${ev.id}`"
+                        class="px-2 py-1 rounded-[4px] text-[12px] font-medium truncate cursor-pointer"
+                        :style="eventCardStyle(ev)"
+                        @click="$emit('expand-record', ev)"
+                      >
+                        {{ ev[displayFieldTitle] || `#${ev.id}` }}
+                      </div>
+                    </div>
+                  </template>
+                  <button
+                    type="button"
+                    class="pointer-events-auto px-1.5 py-0.5 rounded text-[11px] font-semibold border-0 bg-transparent cursor-pointer hover:bg-[var(--nc-hover-bg)]"
+                    :style="{ color: 'var(--at-blue)' }"
+                    @click.stop
+                  >
+                    {{ $t('cal3.moreCount', { count: week.overflowEvents.length }) }}
+                  </button>
+                </a-popover>
+              </div>
             </div>
           </div>
         </div>
@@ -403,7 +465,10 @@
 
 <script setup lang="ts">
 import { getSwatchTextColor, UITypes, type FieldDto, type RecordDto } from '@nc/shared';
+import { CalendarDays, ChevronLeft, ChevronRight, PanelRight } from 'lucide-vue-next';
 import { formatCellDisplay, resolveSelectOptionStyle } from '~/utils/cellFormat';
+
+const inlineHostReady = ref(false);
 
 const props = defineProps<{
   fields: FieldDto[];
@@ -439,6 +504,8 @@ const layoutMode = ref<'day' | '3days' | 'week' | '2weeks' | 'month' | '6weeks' 
 const weekendMode = ref<'show' | 'collapse' | 'hide'>('show');
 const eventTheme = ref<'bordered' | 'dot' | 'solid' | 'minimal' | 'pill'>('bordered');
 const dateFieldTitle = ref<string>('created_at');
+const endDateFieldTitle = ref<string>('__none__');
+const hasUserPickedEndField = ref(false);
 const recordsSidebarOpen = ref(true);
 
 let hydratingCalMeta = false;
@@ -455,6 +522,10 @@ watch(
       if (typeof m.calDateFieldTitle === 'string' && m.calDateFieldTitle) {
         dateFieldTitle.value = m.calDateFieldTitle;
       }
+      if (typeof m.calEndDateFieldTitle === 'string') {
+        endDateFieldTitle.value = m.calEndDateFieldTitle;
+        hasUserPickedEndField.value = true;
+      }
       if (typeof m.calRecordsSidebarOpen === 'boolean') {
         recordsSidebarOpen.value = m.calRecordsSidebarOpen;
       }
@@ -466,7 +537,7 @@ watch(
   { immediate: true },
 );
 
-watch([layoutMode, weekendMode, eventTheme, dateFieldTitle, recordsSidebarOpen], () => {
+watch([layoutMode, weekendMode, eventTheme, dateFieldTitle, endDateFieldTitle, recordsSidebarOpen], () => {
   if (hydratingCalMeta) return;
   if (saveCalTimer) clearTimeout(saveCalTimer);
   saveCalTimer = setTimeout(() => {
@@ -475,6 +546,7 @@ watch([layoutMode, weekendMode, eventTheme, dateFieldTitle, recordsSidebarOpen],
       calWeekendMode: weekendMode.value,
       calEventTheme: eventTheme.value,
       calDateFieldTitle: dateFieldTitle.value,
+      calEndDateFieldTitle: endDateFieldTitle.value,
       calRecordsSidebarOpen: recordsSidebarOpen.value,
     });
   }, 150);
@@ -559,6 +631,16 @@ watch(
     if (list.length > 0 && dateFieldTitle.value === 'created_at') {
       dateFieldTitle.value = list[0].title;
     }
+    if (!hasUserPickedEndField.value && endDateFieldTitle.value === '__none__' && list.length >= 2) {
+      const candidate = list.find((df) => df.title !== dateFieldTitle.value);
+      if (candidate) {
+        hydratingCalMeta = true;
+        endDateFieldTitle.value = candidate.title;
+        nextTick(() => {
+          hydratingCalMeta = false;
+        });
+      }
+    }
   },
   { immediate: true },
 );
@@ -640,15 +722,139 @@ const visibleDays = computed(() => {
   return days;
 });
 
-function extractIso(rec: RecordDto): string | null {
-  if (optimisticDates[String(rec.id)]) return optimisticDates[String(rec.id)];
-  const raw = rec[dateFieldTitle.value];
+function extractIsoForField(rec: RecordDto, fieldTitle: string): string | null {
+  const raw = rec[fieldTitle];
   if (!raw) return null;
   const s = String(raw);
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
   const d = new Date(s);
   return Number.isNaN(d.getTime()) ? null : toIso(d);
 }
+
+function extractIso(rec: RecordDto): string | null {
+  if (optimisticDates[String(rec.id)]) return optimisticDates[String(rec.id)];
+  return extractIsoForField(rec, dateFieldTitle.value);
+}
+
+function extractEndIso(rec: RecordDto, startIso: string): string {
+  if (!endDateFieldTitle.value || endDateFieldTitle.value === '__none__') return startIso;
+  const endRaw = extractIsoForField(rec, endDateFieldTitle.value);
+  if (!endRaw || endRaw < startIso) return startIso;
+  return endRaw;
+}
+
+interface CalWeekSeg {
+  ev: RecordDto;
+  startCol: number;
+  colSpan: number;
+  startsBeforeWeek: boolean;
+  endsAfterWeek: boolean;
+  isMultiDay: boolean;
+  startIso: string;
+  dateRangeLabel: string;
+}
+
+function weekGridColTemplate(week: { days: Array<any> }): string {
+  if (layoutMode.value === 'day') return '1fr';
+  if (layoutMode.value === '3days') return `repeat(${week.days.length}, minmax(0, 1fr))`;
+  if (layoutMode.value === 'custom') return `repeat(${week.days.length}, minmax(0, 1fr))`;
+  if (weekendMode.value === 'hide') return `repeat(${week.days.length}, minmax(0, 1fr))`;
+  if (weekendMode.value === 'collapse' && week.days.length === 7) {
+    return 'repeat(5, minmax(0, 1fr)) 54px 54px';
+  }
+  return `repeat(${week.days.length}, minmax(0, 1fr))`;
+}
+
+const visibleWeeks = computed(() => {
+  const days = visibleDays.value;
+  const colsPerWeek =
+    layoutMode.value === 'day'
+      ? 1
+      : layoutMode.value === '3days'
+        ? 3
+        : layoutMode.value === 'custom'
+          ? 5
+          : weekendMode.value === 'hide'
+            ? 5
+            : 7;
+
+  const chunks: Array<typeof days> = [];
+  for (let i = 0; i < days.length; i += colsPerWeek) {
+    chunks.push(days.slice(i, i + colsPerWeek));
+  }
+
+  const MAX_VISIBLE_LANES = 4;
+
+  return chunks.map((weekDays) => {
+    if (weekDays.length === 0) {
+      return { days: weekDays, visibleLanes: [] as CalWeekSeg[][], overflowEvents: [] as RecordDto[] };
+    }
+    const wStart = weekDays[0].iso;
+    const wEnd = weekDays[weekDays.length - 1].iso;
+
+    const overlapping: CalWeekSeg[] = [];
+    for (const r of props.records) {
+      const startIso = extractIso(r);
+      if (!startIso) continue;
+      const endIso = extractEndIso(r, startIso);
+      if (endIso < wStart || startIso > wEnd) continue;
+
+      let startCol = weekDays.findIndex((d) => d.iso >= startIso);
+      if (startCol === -1) startCol = 0;
+      let endCol = -1;
+      for (let c = weekDays.length - 1; c >= 0; c--) {
+        if (weekDays[c].iso <= endIso) {
+          endCol = c;
+          break;
+        }
+      }
+      if (endCol < startCol) continue;
+
+      overlapping.push({
+        ev: r,
+        startCol,
+        colSpan: endCol - startCol + 1,
+        startsBeforeWeek: startIso < wStart,
+        endsAfterWeek: endIso > wEnd,
+        isMultiDay: endIso > startIso,
+        startIso,
+        dateRangeLabel: endIso > startIso ? `${startIso} → ${endIso}` : startIso,
+      });
+    }
+
+    // Sort multi-day spanning events first so they get clean top horizontal tracks
+    overlapping.sort((a, b) => a.startCol - b.startCol || b.colSpan - a.colSpan);
+
+    const lanes: CalWeekSeg[][] = [];
+    const laneEndCols: number[] = [];
+
+    for (const seg of overlapping) {
+      const segEnd = seg.startCol + seg.colSpan - 1;
+      let placed = false;
+      for (let l = 0; l < lanes.length; l++) {
+        if (laneEndCols[l] < seg.startCol) {
+          lanes[l].push(seg);
+          laneEndCols[l] = segEnd;
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) {
+        lanes.push([seg]);
+        laneEndCols.push(segEnd);
+      }
+    }
+
+    const visibleLanes = lanes.slice(0, MAX_VISIBLE_LANES);
+    const overflowEvents = lanes.slice(MAX_VISIBLE_LANES).flat().map((s) => s.ev);
+
+    return {
+      days: weekDays,
+      visibleLanes,
+      overflowEvents,
+    };
+  });
+});
 
 const eventsByIso = computed(() => {
   const map: Record<string, RecordDto[]> = {};
@@ -776,15 +982,8 @@ function startCalPointerDrag(ev: PointerEvent, rec: RecordDto, sourceIso: string
         emit('reschedule', recId, dateFieldTitle.value, targetIso);
       }
     } else if (sourceIso !== null) {
-      // Normal click -> open compact Quick-Preview Popover anchored to the pill
-      const rect = originEl?.getBoundingClientRect();
-      const popW = 310;
-      const popH = 220;
-      const rawX = rect ? rect.left : e.clientX;
-      const rawY = rect ? rect.bottom + 6 : e.clientY + 8;
-      quickPreviewPos.x = Math.max(12, Math.min(window.innerWidth - popW - 12, rawX));
-      quickPreviewPos.y = Math.max(12, Math.min(window.innerHeight - popH - 12, rawY));
-      quickPreviewRec.value = rec;
+      // Clicking a calendar event directly opens ExpandedRecordModal
+      emit('expand-record', rec);
     }
   };
 
@@ -806,6 +1005,12 @@ function jumpToData() {
 }
 
 onMounted(() => {
+  nextTick(() => {
+    inlineHostReady.value = Boolean(document.getElementById('nc-view-inline-controls-host'));
+  });
+  setTimeout(() => {
+    inlineHostReady.value = Boolean(document.getElementById('nc-view-inline-controls-host'));
+  }, 120);
   if (monthEvents.value.length === 0 && hasAnyDatedRecord.value) {
     jumpToData();
   }

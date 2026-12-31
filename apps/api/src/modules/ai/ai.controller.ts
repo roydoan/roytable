@@ -184,7 +184,7 @@ export class AiController {
   @ApiOperation({ summary: 'Explicitly approve or reject a destructive RoyAI tool call' })
   confirmAction(
     @Param('sessionId') sessionId: string,
-    @Body() body: { confirmationId: string; approve: boolean },
+    @Body() body: { confirmationId: string; approve: boolean; locale?: string },
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.nocoAi.confirmToolCall(sessionId, user, body);

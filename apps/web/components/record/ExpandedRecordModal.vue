@@ -77,9 +77,9 @@
           class="w-[180px] border-r p-3 overflow-y-auto space-y-2 shrink-0"
           :style="{ borderColor: 'var(--nc-grid-line)', backgroundColor: 'var(--color-gray-50)' }"
         >
-          <div class="text-xs font-semibold">Attachments ({{ allAttachments.length }})</div>
+          <div class="text-xs font-semibold">{{ $t('pass2.attachmentsCount', { count: allAttachments.length }) }}</div>
           <label class="block">
-            <span class="nc-primary-btn w-full !h-7 !text-xs cursor-pointer">+ Upload</span>
+            <span class="nc-primary-btn w-full !h-7 !text-xs cursor-pointer">+ {{ $t('pass2.upload') }}</span>
             <input type="file" class="hidden" @change="uploadAttachment" />
           </label>
           <div
@@ -123,12 +123,12 @@
               {{ idx + 1 }}
             </div>
           </div>
-          <div v-else class="text-xs text-gray-400">No attachment selected</div>
+          <div v-else class="text-xs text-gray-400">{{ $t('pass2.noAttachmentSelected') }}</div>
           <div
             v-if="selectedAttachment"
             class="absolute bottom-3 left-3 px-2.5 py-1 rounded bg-black/75 text-white text-[11px] whitespace-nowrap pointer-events-none"
           >
-            Click anywhere on image to pin an annotation comment
+            {{ $t('pass2.pinAnnotationHint') }}
           </div>
         </div>
 
@@ -186,7 +186,7 @@
               </a-button>
             </div>
           </div>
-          <div class="text-xs font-semibold">Image Annotations ({{ attachmentPins.length }})</div>
+          <div class="text-xs font-semibold">{{ $t('pass2.imageAnnotationsCount', { count: attachmentPins.length }) }}</div>
           <div
             v-for="(pin, idx) in attachmentPins"
             :key="pin.id"
@@ -231,12 +231,12 @@
               </label>
               <div class="flex items-center gap-2">
                 <button
-                  v-if="field.options_json?.aiPrompt || field.options_json?.prompt"
+                  v-if="!isFieldLocked(field) && (field.options_json?.aiPrompt || field.options_json?.prompt)"
                   type="button"
                   class="border-0 bg-transparent text-[#7c3aed] text-[11px] font-medium cursor-pointer"
                   @click="runAiPromptField(field)"
                 >
-                  ✨ Run AI Prompt
+                  ✨ {{ $t('pass2.runAiPrompt') }}
                 </button>
                 <button
                   type="button"
@@ -248,13 +248,14 @@
               </div>
             </div>
 
-            <!-- Field Editor -->
+            <!-- Field Editor (disabled automatically when field is read-only/locked) -->
             <a-select
               v-if="field.uidt === UITypes.SingleSelect"
               v-model:value="draft[field.title]"
               size="large"
               style="width: 100%"
               allow-clear
+              :disabled="isFieldLocked(field)"
               @change="(v: any) => autoSaveField(field.title, v ?? null)"
             >
               <a-select-option
@@ -278,6 +279,7 @@
               size="large"
               style="width: 100%"
               allow-clear
+              :disabled="isFieldLocked(field)"
               @change="(v: any) => { draft[field.title] = v; autoSaveField(field.title, v); }"
             >
               <template #tagRender="{ value, closable, onClose }">
@@ -287,7 +289,7 @@
                 >
                   <span>{{ value }}</span>
                   <button
-                    v-if="closable"
+                    v-if="closable && !isFieldLocked(field)"
                     type="button"
                     class="border-0 bg-transparent p-0 text-[11px] leading-none cursor-pointer opacity-60 hover:opacity-100"
                     :style="{ color: 'inherit' }"
@@ -318,11 +320,35 @@
               size="large"
               style="width: 100%"
               class="tabular-nums !text-[14px]"
+              :disabled="isFieldLocked(field)"
               :addon-before="getCurrencySymbol(field.options_json)"
               :formatter="(v: any) => `${v ?? ''}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')"
               :parser="(v: string) => v.replace(/,/g, '')"
               @change="isDirty = true"
               @blur="autoSaveField(field.title, draft[field.title])"
+            />
+
+            <a-input-number
+              v-else-if="isNumericUidt(field.uidt)"
+              v-model:value="draft[field.title]"
+              size="large"
+              style="width: 100%"
+              class="tabular-nums !text-[14px]"
+              :disabled="isFieldLocked(field)"
+              @change="isDirty = true"
+              @blur="autoSaveField(field.title, draft[field.title])"
+            />
+
+            <a-date-picker
+              v-else-if="isDateUidt(field.uidt)"
+              :value="asDateIso(draft[field.title])"
+              size="large"
+              style="width: 100%"
+              value-format="YYYY-MM-DD"
+              format="YYYY-MM-DD"
+              :disabled="isFieldLocked(field)"
+              allow-clear
+              @change="(val: any) => { draft[field.title] = val || null; autoSaveField(field.title, val || null); }"
             />
 
             <!-- Unified RoyCheckbox with Instant Auto-Save -->
@@ -334,6 +360,7 @@
                 :data-checkbox-field="field.title"
                 class="nc-expanded-checkbox-btn"
                 :checked="Boolean(draft[field.title])"
+                :disabled="isFieldLocked(field)"
                 @toggle="(v) => autoSaveField(field.title, v)"
               />
             </div>
@@ -346,6 +373,7 @@
                 v-model:value="draft[field.title]"
                 class="!text-[14px]"
                 :rows="3"
+                :disabled="isFieldLocked(field)"
                 @change="isDirty = true"
                 @blur="autoSaveField(field.title, draft[field.title])"
               />
@@ -397,6 +425,7 @@
                   </span>
                   <span class="max-w-[160px] truncate font-medium">{{ att.title || att.filename || 'Attachment' }}</span>
                   <button
+                    v-if="!isFieldLocked(field)"
                     type="button"
                     class="w-5 h-5 rounded border-0 bg-transparent text-red-500 hover:bg-red-500/10 cursor-pointer flex items-center justify-center shrink-0"
                     :title="$t('attachment.delete')"
@@ -405,7 +434,11 @@
                     ×
                   </button>
                 </div>
-                <label class="h-[30px] px-2.5 rounded-[6px] border text-xs font-medium text-[#166EE1] inline-flex items-center cursor-pointer hover:bg-[var(--nc-hover-bg)]" :style="{ borderColor: 'var(--nc-border-subtle)' }">
+                <label
+                  v-if="!isFieldLocked(field)"
+                  class="h-[30px] px-2.5 rounded-[6px] border text-xs font-medium text-[#166EE1] inline-flex items-center cursor-pointer hover:bg-[var(--nc-hover-bg)]"
+                  :style="{ borderColor: 'var(--nc-border-subtle)' }"
+                >
                   + {{ $t('attachment.upload') }}
                   <input type="file" multiple class="hidden" @change="(e) => uploadAttachmentToField(field.title, e)" />
                 </label>
@@ -499,7 +532,7 @@
                 {{ lbl }}
               </span>
               <span v-if="formatLinkList(draft[field.title]).length === 0" class="text-xs opacity-50">
-                No linked records
+                {{ $t('pass2.noLinkedRecords') }}
               </span>
             </div>
 
@@ -508,9 +541,9 @@
                 v-model:value="draft[field.title]"
                 size="large"
                 class="!text-[14px] !h-[38px]"
-                :disabled="field.is_computed || field.is_system"
+                :disabled="isFieldLocked(field)"
                 @change="isDirty = true"
-                @blur="(!field.is_computed && !field.is_system) && autoSaveField(field.title, draft[field.title])"
+                @blur="!isFieldLocked(field) && autoSaveField(field.title, draft[field.title])"
               />
               <div
                 v-if="extractLinks(draft[field.title]).length > 0"
@@ -665,14 +698,14 @@
                     >
                       {{ fieldTitleById(cmt.field_id) }}
                     </span>
-                    <a-tag v-if="cmt.is_pinned" color="blue" class="!m-0 !text-[10px]">Pinned</a-tag>
-                    <a-tag v-if="cmt.is_resolved" color="green" class="!m-0 !text-[10px]">Resolved</a-tag>
+                    <a-tag v-if="cmt.is_pinned" color="blue" class="!m-0 !text-[10px]">{{ $t('pass2.pinned') }}</a-tag>
+                    <a-tag v-if="cmt.is_resolved" color="green" class="!m-0 !text-[10px]">{{ $t('pass2.resolved') }}</a-tag>
                   </div>
                   <div class="flex items-center gap-1 shrink-0">
-                    <button type="button" class="nc-mini-act" title="React 👍" @click="toggleReaction(cmt.id, '👍')">👍</button>
-                    <button type="button" class="nc-mini-act" title="Reply" @click="replyTarget = cmt">↩</button>
-                    <button type="button" class="nc-mini-act nc-resolve-comment-btn" title="Resolve" @click="toggleResolve(cmt)">✓</button>
-                    <button type="button" class="nc-mini-act" title="Pin" @click="togglePin(cmt)">📌</button>
+                    <button type="button" class="nc-mini-act" :title="$t('pass2.react')" @click="toggleReaction(cmt.id, '👍')">👍</button>
+                    <button type="button" class="nc-mini-act" :title="$t('pass2.reply')" @click="replyTarget = cmt">↩</button>
+                    <button type="button" class="nc-mini-act nc-resolve-comment-btn" :title="$t('pass2.resolve')" @click="toggleResolve(cmt)">✓</button>
+                    <button type="button" class="nc-mini-act" :title="$t('pass2.pin')" @click="togglePin(cmt)">📌</button>
                   </div>
                 </div>
 
@@ -718,8 +751,8 @@
             :style="{ borderColor: 'var(--nc-grid-line)' }"
           >
             <div v-if="replyTarget || commentFieldTarget" class="flex items-center justify-between text-[11px] text-[#166EE1]">
-              <span v-if="replyTarget">Replying to {{ replyTarget.author_name }}</span>
-              <span v-else-if="commentFieldTarget">Commenting on field: {{ commentFieldTarget.title }}</span>
+              <span v-if="replyTarget">{{ $t('pass2.replyingTo', { name: replyTarget.author_name }) }}</span>
+              <span v-else-if="commentFieldTarget">{{ $t('pass2.commentingOnField', { field: commentFieldTarget.title }) }}</span>
               <button type="button" class="border-0 bg-transparent cursor-pointer text-xs" @click="replyTarget = null; commentFieldTarget = null">×</button>
             </div>
             <RecordTipTapCommentEditor
@@ -945,8 +978,44 @@ watch(
   },
 );
 
+function isFieldLocked(field: FieldDto): boolean {
+  return Boolean(
+    field.is_computed ||
+      field.is_system ||
+      field.options_json?.readOnlyLock?.locked === true,
+  );
+}
+
+function isNumericUidt(uidt: string): boolean {
+  return [
+    UITypes.Number,
+    UITypes.Decimal,
+    UITypes.Percent,
+    UITypes.Duration,
+    UITypes.Rating,
+    UITypes.Year,
+  ].includes(uidt as UITypes);
+}
+
+function isDateUidt(uidt: string): boolean {
+  return [UITypes.Date, UITypes.DateTime].includes(uidt as UITypes);
+}
+
+function asDateIso(val: any): string | undefined {
+  if (!val) return undefined;
+  const s = String(val);
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  return undefined;
+}
+
 async function autoSaveField(fieldTitle: string, nextVal: any) {
   if (!props.record || !props.baseId || !props.tableId) return;
+  const targetField = props.fields.find((f) => f.title === fieldTitle);
+  if (targetField && isFieldLocked(targetField)) {
+    draft[fieldTitle] = props.record[fieldTitle];
+    message.warning(t('fieldLock.cellPopoverMessage'));
+    return;
+  }
   draft[fieldTitle] = nextVal;
   autoSaveState.value = 'saving';
   try {
@@ -960,7 +1029,7 @@ async function autoSaveField(fieldTitle: string, nextVal: any) {
   } catch (err: any) {
     isDirty.value = true;
     autoSaveState.value = 'idle';
-    message.error(err?.data?.message || err?.message || 'Save failed');
+    message.error(err?.data?.message || err?.message || t('pass2.saveFailed'));
   }
 }
 
@@ -970,7 +1039,7 @@ async function saveRecord() {
   try {
     const patch: Record<string, any> = {};
     for (const f of props.fields) {
-      if (!f.is_computed && !f.is_system && f.uidt !== UITypes.LinkToAnotherRecord) {
+      if (!isFieldLocked(f) && f.uidt !== UITypes.LinkToAnotherRecord) {
         patch[f.title] = draft[f.title];
       }
     }
@@ -981,9 +1050,9 @@ async function saveRecord() {
     isDirty.value = false;
     emit('saved', updated);
     await loadCollaboration();
-    message.success('Record saved');
+    message.success(t('pass2.recordSaved'));
   } catch (err: any) {
-    message.error(err?.data?.message || err?.message || 'Save failed');
+    message.error(err?.data?.message || err?.message || t('pass2.saveFailed'));
   } finally {
     saving.value = false;
   }
@@ -1129,6 +1198,10 @@ async function onModalPaste(e: ClipboardEvent) {
     props.fields.find((f) => f.uidt === UITypes.Attachment && f.title === focusedAttachmentFieldTitle.value) ||
     props.fields.find((f) => f.uidt === UITypes.Attachment);
   if (!attField) return;
+  if (isFieldLocked(attField)) {
+    message.warning(t('fieldLock.cellPopoverMessage'));
+    return;
+  }
   const { extractClipboardImages } = await import('~/utils/attachmentUpload');
   const images = extractClipboardImages(e.clipboardData);
   if (images.length === 0) return;
@@ -1144,7 +1217,7 @@ async function onModalPaste(e: ClipboardEvent) {
 async function uploadAttachment(e: Event) {
   const attField = props.fields.find((f) => f.uidt === UITypes.Attachment);
   if (!attField) {
-    message.warning('Add an Attachment field to upload files');
+    message.warning(t('pass2.addAttachmentFirst'));
     return;
   }
   await uploadAttachmentToField(attField.title, e);
@@ -1181,7 +1254,7 @@ async function extractAttachmentField(field: FieldDto, attachmentIndex = 0) {
       attachmentIndex,
     };
   } catch (e: any) {
-    message.error(e?.data?.message || e?.message || 'Attachment extraction failed');
+    message.error(e?.data?.message || e?.message || t('pass2.extractFailed'));
   } finally {
     extractingOcr.value = false;
   }
@@ -1232,7 +1305,7 @@ async function applyExtractedFields() {
     await loadCollaboration();
     message.success(t('phase7.nocoAi.extractApplied'));
   } catch (e: any) {
-    message.error(e?.data?.message || e?.message || 'Apply failed');
+    message.error(e?.data?.message || e?.message || t('pass2.applyFailed'));
   } finally {
     applyingOcr.value = false;
   }
@@ -1247,10 +1320,10 @@ async function runAiPromptField(field: FieldDto) {
     );
     if (res?.output !== undefined) {
       draft[field.title] = res.output;
-      message.success(`AI Prompt generated for ${field.title}`);
+      message.success(`${field.title}`);
     }
   } catch (e: any) {
-    message.error(e?.data?.message || e?.message || 'AI Prompt failed');
+    message.error(e?.data?.message || e?.message || t('pass2.aiPromptFailed'));
   }
 }
 
@@ -1265,10 +1338,10 @@ async function triggerButtonField(field: FieldDto) {
     if (res?.action === 'open_url' && res?.url && import.meta.client) {
       window.open(res.url, '_blank', 'noopener');
     } else {
-      message.success(`Triggered ${field.title} (${res?.action || 'ok'})`);
+      message.success(`${field.title}`);
     }
   } catch (e: any) {
-    message.error(e?.data?.message || e?.message || 'Button action failed');
+    message.error(e?.data?.message || e?.message || t('pass2.buttonActionFailed'));
   } finally {
     triggeringButtonId.value = null;
   }
@@ -1290,7 +1363,7 @@ function formatLinkList(val: any): string[] {
 }
 
 function formatAuditVal(val: any): string {
-  if (val === null || val === undefined || val === '') return 'Empty';
+  if (val === null || val === undefined || val === '') return t('pass2.emptyVal');
   return formatCellDisplay(val);
 }
 
@@ -1317,7 +1390,7 @@ onBeforeUnmount(() => {
 async function copyUrl() {
   if (!import.meta.client) return;
   await navigator.clipboard.writeText(window.location.href);
-  message.success('Record URL copied');
+  message.success(t('pass2.recordUrlCopied'));
 }
 </script>
 

@@ -533,6 +533,15 @@
                       type="button"
                       class="w-full h-[36px] flex items-center gap-2.5 px-2.5 rounded-[6px] border-0 bg-transparent text-[13.5px] cursor-pointer hover:bg-[var(--nc-hover-bg)]"
                       :style="{ color: 'var(--nc-text-primary)' }"
+                      @click="uiStore.openTableTools('date-dependencies')"
+                    >
+                      <Link2 class="w-4 h-4 opacity-70" />
+                      <span>{{ $t('dateDeps.configureMenu') }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="w-full h-[36px] flex items-center gap-2.5 px-2.5 rounded-[6px] border-0 bg-transparent text-[13.5px] cursor-pointer hover:bg-[var(--nc-hover-bg)]"
+                      :style="{ color: 'var(--nc-text-primary)' }"
                       @click="uiStore.openTableTools('import-export')"
                     >
                       <Download class="w-4 h-4 opacity-70" />

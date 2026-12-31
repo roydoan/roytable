@@ -1,35 +1,28 @@
 <template>
   <div class="h-full flex flex-col overflow-hidden select-none" :style="{ backgroundColor: 'var(--nc-bg-canvas)' }">
-    <!-- Gantt Pro Toolbar -->
-    <div
-      class="shrink-0 h-11 px-3 border-b flex items-center justify-between gap-2 text-xs"
-      :style="{ backgroundColor: 'var(--nc-bg-elevated)', borderColor: 'var(--nc-border-subtle)' }"
-    >
-      <div class="flex items-center gap-2 flex-wrap">
+    <!-- Unified Single 44px Airtable-Style Toolbar Controls (teleported into #nc-view-inline-controls-host) -->
+    <Teleport v-if="inlineHostReady" to="#nc-view-inline-controls-host">
+      <div class="flex items-center gap-1" data-testid="gantt-unified-controls">
         <!-- Gantt Settings Drawer Toggle -->
         <button
           type="button"
-          class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-[12px] font-medium transition-colors cursor-pointer"
-          :style="
-            settingsOpen
-              ? { backgroundColor: '#e8f1fd', borderColor: '#166ee1', color: '#166ee1' }
-              : { backgroundColor: 'var(--nc-bg-elevated)', borderColor: 'var(--nc-border-default)', color: 'var(--nc-text-primary)' }
-          "
+          class="nc-toolbar-btn nc-ghost-btn"
+          :style="settingsOpen ? { backgroundColor: '#e8f1fd', color: '#166ee1' } : {}"
           data-testid="gantt-settings-btn"
           @click="settingsOpen = !settingsOpen"
         >
-          <SlidersHorizontal class="w-3.5 h-3.5" />
+          <SlidersHorizontal class="w-3.5 h-3.5 opacity-75" />
           <span>{{ $t('ganttPro.settingsBtn') }}</span>
         </button>
 
         <!-- Highlight Critical Path Quick Toggle -->
         <button
           type="button"
-          class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-[12px] font-medium transition-colors cursor-pointer"
+          class="nc-toolbar-btn nc-ghost-btn"
           :style="
             highlightCriticalPath
-              ? { backgroundColor: '#fef3c7', borderColor: '#fcb400', color: '#92400e' }
-              : { backgroundColor: 'var(--nc-bg-elevated)', borderColor: 'var(--nc-border-default)', color: 'var(--nc-text-primary)' }
+              ? { backgroundColor: '#fef3c7', color: '#92400e' }
+              : {}
           "
           data-testid="gantt-critical-path-btn"
           @click="highlightCriticalPath = !highlightCriticalPath"
@@ -109,7 +102,7 @@
                   </span>
                   <button
                     type="button"
-                    class="text-red-500 hover:underline shrink-0"
+                    class="text-red-500 hover:underline shrink-0 border-0 bg-transparent cursor-pointer"
                     @click="removeDep(d.id)"
                   >
                     ×
@@ -120,15 +113,10 @@
           </template>
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-[12px] font-medium cursor-pointer"
-            :style="{
-              backgroundColor: 'var(--nc-bg-elevated)',
-              borderColor: 'var(--nc-border-default)',
-              color: 'var(--nc-text-primary)',
-            }"
+            class="nc-toolbar-btn nc-ghost-btn"
             data-testid="gantt-link-btn"
           >
-            <Link2 class="w-3.5 h-3.5" />
+            <Link2 class="w-3.5 h-3.5 opacity-75" />
             <span>{{ $t('ganttPro.dependencies') }} ({{ dependencies.length }})</span>
           </button>
         </a-popover>
@@ -136,27 +124,28 @@
         <!-- Date Dependencies Config Shortcut -->
         <button
           type="button"
-          class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-[12px] font-medium cursor-pointer"
-          :style="{
-            backgroundColor: 'var(--nc-bg-elevated)',
-            borderColor: 'var(--nc-border-default)',
-            color: 'var(--nc-text-secondary)',
-          }"
+          class="nc-toolbar-btn nc-ghost-btn hidden xl:inline-flex"
           @click="uiStore.openTableTools('date-dependencies')"
         >
-          <Settings2 class="w-3.5 h-3.5" />
+          <Settings2 class="w-3.5 h-3.5 opacity-75" />
           <span>{{ $t('dateDeps.title') }}</span>
         </button>
-      </div>
 
-      <!-- Right Controls: Today, Fit, Timescale -->
-      <div class="flex items-center gap-2">
-        <a-button size="small" @click="scrollToToday">{{ $t('ganttPro.today') }}</a-button>
-        <a-button size="small" @click="scrollToData()">{{ $t('ganttPro.fit') }}</a-button>
+        <div class="w-[1px] h-4 mx-0.5 shrink-0" :style="{ backgroundColor: 'var(--nc-border-subtle)' }" />
+
+        <!-- Right Controls: Today, Fit, Timescale -->
+        <button type="button" class="nc-toolbar-btn nc-ghost-btn" @click="scrollToToday">
+          <span>{{ $t('ganttPro.today') }}</span>
+        </button>
+        <button type="button" class="nc-toolbar-btn nc-ghost-btn hidden xl:inline-flex" @click="scrollToData()">
+          <span>{{ $t('ganttPro.fit') }}</span>
+        </button>
         <a-select
           v-model:value="scale"
           size="small"
-          style="width: 112px"
+          :bordered="false"
+          class="nc-inline-scale-select"
+          style="width: 92px"
           data-testid="gantt-timescale-select"
         >
           <a-select-option value="day">{{ $t('ganttPro.scaleDay') }}</a-select-option>
@@ -166,7 +155,7 @@
           <a-select-option value="year">{{ $t('ganttPro.scaleYear') }}</a-select-option>
         </a-select>
       </div>
-    </div>
+    </Teleport>
 
     <!-- Main Body: Split Task List + Timeline Canvas + Optional Right Settings Drawer -->
     <div class="flex-1 min-h-0 flex overflow-hidden relative">
@@ -181,60 +170,122 @@
         }"
         @scroll="syncScroll('left')"
       >
-        <!-- Sticky Left Header (56px matching right 2-tier header) -->
+        <!-- Sticky Left Header (56px matching right 2-tier header: Find record + Inline + Add record / + Milestone) -->
         <div
-          class="sticky top-0 z-20 h-[56px] px-3 border-b flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide shrink-0"
+          class="sticky top-0 z-20 h-[56px] px-2.5 border-b flex flex-col justify-between py-1 shrink-0"
           :style="{
-            backgroundColor: 'var(--nc-bg-muted)',
+            backgroundColor: 'var(--nc-bg-elevated)',
             borderColor: 'var(--nc-border-subtle)',
-            color: 'var(--nc-text-secondary)',
           }"
         >
-          <span>{{ $t('ganttPro.taskColumn') }} ({{ ganttTasks.length }})</span>
-          <span>{{ $t('ganttPro.durationShort') }}</span>
+          <div class="flex items-center gap-1.5 h-[22px]">
+            <Search class="w-3.5 h-3.5 shrink-0 opacity-50" />
+            <input
+              v-model="taskSearch"
+              type="text"
+              class="w-full border-0 outline-none bg-transparent text-[12px]"
+              :style="{ color: 'var(--nc-text-primary)' }"
+              :placeholder="$t('ganttPro.searchRecord')"
+            />
+          </div>
+          <div class="flex items-center gap-3 h-[22px]">
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 text-[11.5px] font-medium border-0 bg-transparent px-1 py-0.5 rounded hover:bg-black/5 cursor-pointer"
+              :style="{ color: 'var(--nc-text-secondary)' }"
+              data-testid="gantt-add-record-btn"
+              @click="emitAddRecord(false)"
+            >
+              <Plus class="w-3 h-3" />
+              <span>{{ $t('ganttPro.addRecord') }}</span>
+            </button>
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 text-[11.5px] font-medium border-0 bg-transparent px-1 py-0.5 rounded hover:bg-black/5 cursor-pointer"
+              :style="{ color: 'var(--nc-text-secondary)' }"
+              data-testid="gantt-add-milestone-btn"
+              @click="emitAddRecord(true)"
+            >
+              <Flag class="w-3 h-3" />
+              <span>{{ $t('ganttPro.addMilestone') }}</span>
+            </button>
+          </div>
         </div>
 
         <div
-          v-if="ganttTasks.length === 0"
+          v-if="ganttRows.length === 0"
           class="p-6 text-center text-xs"
           :style="{ color: 'var(--nc-text-muted)' }"
         >
           {{ $t('ganttPro.emptyHint') }}
         </div>
 
-        <div
-          v-for="task in ganttTasks"
-          :key="`l-${task.record.id}`"
-          class="px-3 border-b flex items-center justify-between gap-2 text-[12px] cursor-pointer hover:bg-black/5 shrink-0 transition-colors"
-          :style="{
-            height: `${rowHeightPx}px`,
-            borderColor: 'var(--nc-border-subtle)',
-            borderLeft: rowStripeColor(task.record) ? `3px solid ${rowStripeColor(task.record)}` : '3px solid transparent',
-          }"
-          :data-testid="`gantt-row-${task.record.id}`"
-          @click="$emit('expandRecord', task.record)"
-          @contextmenu.prevent="openTaskContextMenu($event, task)"
-        >
-          <div class="flex items-center gap-1.5 min-w-0">
+        <!-- Unified Left Rows (Group Headers + Task Rows) -->
+        <template v-for="row in ganttRows" :key="row.rowKey">
+          <!-- Group Header Row -->
+          <div
+            v-if="row.type === 'group'"
+            class="nc-gantt-group-left px-3 flex items-center justify-between gap-2 shrink-0 cursor-pointer border-t border-b"
+            :style="{
+              height: `${row.height}px`,
+              backgroundColor: groupRowBg,
+              borderColor: groupDividerColor,
+            }"
+            :data-testid="`gantt-group-${row.groupKey}`"
+            @click="toggleGroupCollapse(row.groupKey)"
+          >
             <span
-              v-if="useMilestones && task.isMilestone"
-              class="inline-block w-2.5 h-2.5 rotate-45 shrink-0"
-              :style="{ backgroundColor: barColorsFor(task).bg }"
-              :title="$t('ganttPro.milestone')"
-            />
-            <span class="truncate font-medium" :style="{ color: 'var(--nc-text-primary)' }">
-              {{ displayLabel(task.record) }}
+              class="text-[12px] font-medium truncate px-2 py-0.5 rounded-full"
+              :style="row.pillStyle"
+            >
+              {{ row.label }}
+            </span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="text-[11px] tabular-nums" :style="{ color: 'var(--nc-text-muted)' }">
+                {{ row.count }}
+              </span>
+              <ChevronRight v-if="row.collapsed" class="w-3.5 h-3.5 opacity-60" />
+              <ChevronDown v-else class="w-3.5 h-3.5 opacity-60" />
+            </div>
+          </div>
+
+          <!-- Standard Task Row -->
+          <div
+            v-else
+            class="px-3 flex items-center justify-between gap-2 text-[12.5px] cursor-pointer hover:bg-black/[0.03] shrink-0 transition-colors"
+            :style="{
+              height: `${row.height}px`,
+              borderBottom: '1px solid transparent',
+              borderLeft: rowStripeColor(row.task.record) ? `3px solid ${rowStripeColor(row.task.record)}` : '3px solid transparent',
+            }"
+            :data-testid="`gantt-row-${row.task.record.id}`"
+            @click="$emit('expandRecord', row.task.record)"
+            @contextmenu.prevent="openTaskContextMenu($event, row.task)"
+          >
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span
+                v-if="useMilestones && row.task.isMilestone"
+                class="inline-block w-2.5 h-2.5 rotate-45 shrink-0 border"
+                :style="{
+                  backgroundColor: barColorsFor(row.task).bg,
+                  borderColor: barColorsFor(row.task).border,
+                }"
+                :title="$t('ganttPro.milestone')"
+              />
+              <span class="truncate" :style="{ color: 'var(--nc-text-primary)' }">
+                {{ displayLabel(row.task.record) }}
+              </span>
+            </div>
+            <span class="text-[11px] shrink-0 tabular-nums" :style="{ color: 'var(--nc-text-muted)' }">
+              {{ taskDurationDays(row.task) }}{{ isVi ? 'n' : 'd' }}
             </span>
           </div>
-          <span class="text-[11px] shrink-0" :style="{ color: 'var(--nc-text-muted)' }">
-            {{ taskDurationDays(task) }}{{ isVi ? 'n' : 'd' }}
-          </span>
-        </div>
+        </template>
       </div>
 
       <!-- Draggable Vertical Splitter -->
       <div
-        class="w-[4px] shrink-0 cursor-col-resize hover:bg-blue-400/50 transition-colors z-30"
+        class="w-[3px] shrink-0 cursor-col-resize hover:bg-blue-400/50 transition-colors z-30"
         :style="{ backgroundColor: 'var(--nc-border-subtle)' }"
         @mousedown.prevent="startSplitterDrag"
       />
@@ -250,7 +301,7 @@
           <div
             class="sticky top-0 z-20 h-[56px] border-b flex flex-col"
             :style="{
-              backgroundColor: 'var(--nc-bg-muted)',
+              backgroundColor: 'var(--nc-bg-elevated)',
               borderColor: 'var(--nc-border-subtle)',
             }"
           >
@@ -259,7 +310,7 @@
               <div
                 v-for="mg in monthGroups"
                 :key="mg.key"
-                class="shrink-0 h-full border-r flex items-center px-2.5 text-[11px] font-semibold truncate"
+                class="shrink-0 h-full border-r flex items-center px-2.5 text-[11.5px] font-semibold truncate"
                 :style="{
                   width: `${mg.colCount * colWidthPx}px`,
                   borderColor: 'var(--nc-border-subtle)',
@@ -276,11 +327,11 @@
                 <div
                   v-for="wg in weekGroups"
                   :key="wg.key"
-                  class="shrink-0 h-full border-r flex items-center justify-center text-[10px] font-medium"
+                  class="shrink-0 h-full border-r flex items-center justify-center text-[10.5px] font-medium"
                   :style="{
                     width: `${wg.colCount * colWidthPx}px`,
                     borderColor: 'var(--nc-border-subtle)',
-                    backgroundColor: wg.containsToday ? 'rgba(22, 110, 225, 0.12)' : 'transparent',
+                    backgroundColor: wg.containsToday ? 'rgba(22, 110, 225, 0.10)' : 'transparent',
                     color: wg.containsToday ? '#166ee1' : 'var(--nc-text-secondary)',
                   }"
                 >
@@ -296,14 +347,15 @@
                     width: `${colWidthPx}px`,
                     borderColor: 'var(--nc-border-subtle)',
                     backgroundColor: d.isToday
-                      ? 'rgba(22, 110, 225, 0.14)'
+                      ? 'rgba(22, 110, 225, 0.12)'
                       : d.isWeekend
-                        ? 'rgba(148, 163, 184, 0.12)'
+                        ? 'rgba(148, 163, 184, 0.08)'
                         : 'transparent',
                     color: d.isToday ? '#166ee1' : 'var(--nc-text-secondary)',
                     fontWeight: d.isToday ? 700 : 500,
                   }"
                 >
+                  <span v-if="colWidthPx >= 22" class="text-[9px] opacity-65">{{ d.wdShort }}</span>
                   <span>{{ d.dayLabel }}</span>
                 </div>
               </template>
@@ -311,8 +363,8 @@
           </div>
 
           <!-- Timeline Rows Canvas -->
-          <div class="relative" :style="{ minHeight: `${Math.max(320, ganttTasks.length * rowHeightPx)}px` }">
-            <!-- Vertical Gridlines + Weekend Shading -->
+          <div class="relative" :style="{ minHeight: `${Math.max(360, totalCanvasHeightPx)}px` }">
+            <!-- Vertical Gridlines + Subtle Weekend Shading -->
             <div class="absolute inset-0 flex pointer-events-none">
               <div
                 v-for="d in visibleDays"
@@ -320,8 +372,8 @@
                 class="shrink-0 h-full border-r"
                 :style="{
                   width: `${colWidthPx}px`,
-                  borderColor: 'rgba(148, 163, 184, 0.14)',
-                  backgroundColor: d.isWeekend ? 'rgba(148, 163, 184, 0.08)' : 'transparent',
+                  borderColor: 'rgba(148, 163, 184, 0.12)',
+                  backgroundColor: d.isWeekend ? 'rgba(148, 163, 184, 0.06)' : 'transparent',
                 }"
               />
             </div>
@@ -329,25 +381,25 @@
             <!-- Today Vertical Line -->
             <div
               v-if="ganttTodayOffsetPx >= 0"
-              class="absolute top-0 bottom-0 w-[2px] pointer-events-none z-10"
+              class="absolute top-0 bottom-0 w-[1.5px] pointer-events-none z-10"
               :style="{ left: `${ganttTodayOffsetPx}px`, backgroundColor: '#166ee1' }"
             />
 
-            <!-- SVG Dependency Arrows Overlay -->
+            <!-- SVG Rounded-Corner Dependency Connectors Overlay -->
             <svg
-              class="absolute inset-0 pointer-events-none z-10"
+              class="absolute inset-0 pointer-events-none z-[12]"
               :width="totalWidthPx"
-              :height="Math.max(320, ganttTasks.length * rowHeightPx)"
+              :height="Math.max(360, totalCanvasHeightPx)"
             >
               <defs>
                 <marker id="gantt-arrow-default" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#9ca3af" />
                 </marker>
-                <marker id="gantt-arrow-critical" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <marker id="gantt-arrow-critical" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
                   <path d="M 0 1 L 10 5 L 0 9 z" fill="#fcb400" />
                 </marker>
                 <marker id="gantt-arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#c4c7ce" />
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#d1d5db" />
                 </marker>
               </defs>
               <g v-for="edge in svgEdges" :key="edge.id">
@@ -356,95 +408,136 @@
                   fill="none"
                   :stroke="edge.stroke"
                   :stroke-width="edge.strokeWidth"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
                   :marker-end="edge.markerEnd"
                 />
               </g>
             </svg>
 
-            <!-- Horizontal Task Rows & Bars / Milestones -->
-            <div
-              v-for="task in ganttTasks"
-              :key="`r-${task.record.id}`"
-              class="relative border-b"
-              :style="{ height: `${rowHeightPx}px`, borderColor: 'rgba(148, 163, 184, 0.14)' }"
-            >
-              <!-- Milestone Diamond Marker -->
-              <template v-if="useMilestones && task.isMilestone">
+            <!-- Unified Canvas Rows (Full-Width Group Dividers + Summary Brackets + Airtable Light Bars) -->
+            <template v-for="row in ganttRows" :key="`c-${row.rowKey}`">
+              <!-- Group Header Row with Full-Width Horizontal Divider & Summary Bracket Bar -->
+              <div
+                v-if="row.type === 'group'"
+                class="nc-gantt-group-right relative border-t border-b"
+                :style="{
+                  height: `${row.height}px`,
+                  backgroundColor: groupRowBg,
+                  borderColor: groupDividerColor,
+                }"
+              >
+                <!-- Subtle Group Summary Bracket Bar (earliest start → latest end) -->
                 <div
-                  class="nc-gantt-milestone absolute top-1/2 -translate-y-1/2 flex items-center cursor-pointer z-20 group"
-                  :style="{ left: `${barCoords(task).left}px` }"
-                  :data-testid="`gantt-milestone-${task.record.id}`"
-                  @pointerdown.stop="startDrag($event, task, 'move')"
-                  @click.stop="onBarClick(task.record)"
-                  @contextmenu.prevent.stop="openTaskContextMenu($event, task)"
-                  @mouseenter="onBarHover($event, task)"
-                  @mousemove="onBarHoverMove($event)"
-                  @mouseleave="hoveredTask = null"
-                >
-                  <div
-                    class="w-[18px] h-[18px] rotate-45 rounded-[2px] border shadow-sm transition-transform group-hover:scale-110"
-                    :style="{
-                      backgroundColor: barColorsFor(task).bg,
-                      borderColor: barColorsFor(task).border,
-                    }"
-                  />
-                  <span
-                    class="ml-2.5 text-[12px] font-medium whitespace-nowrap"
-                    :style="{ color: 'var(--nc-text-primary)' }"
-                  >
-                    {{ displayLabel(task.record) }}
-                  </span>
-                </div>
-              </template>
-
-              <!-- Standard Gantt Task Bar -->
-              <template v-else>
-                <div
-                  class="nc-gantt-bar absolute top-1/2 -translate-y-1/2 rounded-[5px] px-2 flex items-center text-[12px] font-medium cursor-grab active:cursor-grabbing z-20 group transition-shadow"
+                  v-if="row.start && row.end"
+                  class="absolute top-1/2 -translate-y-1/2 pointer-events-none"
                   :style="{
-                    left: `${barCoords(task).left}px`,
-                    width: `${barCoords(task).width}px`,
-                    height: `${barHeightPx}px`,
-                    backgroundColor: barColorsFor(task).bg,
-                    border: `1px solid ${barColorsFor(task).border}`,
-                    color: barColorsFor(task).text,
-                    boxShadow: lastCascadedIds.has(String(task.record.id))
-                      ? '0 0 0 2px rgba(252, 180, 0, 0.7)'
-                      : '0 1px 2px rgba(0, 0, 0, 0.08)',
+                    left: `${rangeCoords(row.start, row.end).left}px`,
+                    width: `${rangeCoords(row.start, row.end).width}px`,
+                    height: '8px',
                   }"
-                  :data-testid="`gantt-bar-${task.record.id}`"
-                  :data-critical="highlightCriticalPath && criticalPath.nodeIds.has(String(task.record.id)) ? 'true' : 'false'"
-                  @pointerdown.stop="startDrag($event, task, 'move')"
-                  @click.stop="onBarClick(task.record)"
-                  @contextmenu.prevent.stop="openTaskContextMenu($event, task)"
-                  @mouseenter="onBarHover($event, task)"
-                  @mousemove="onBarHoverMove($event)"
-                  @mouseleave="hoveredTask = null"
                 >
-                  <!-- Left Resize Handle (visible on hover) -->
                   <div
-                    class="absolute left-0 top-0 bottom-0 w-2.5 cursor-ew-resize rounded-l-[5px] opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity"
-                    style="background: rgba(0, 0, 0, 0.16)"
-                    @pointerdown.stop="startDrag($event, task, 'resize-left')"
-                  >
-                    <span class="w-[2px] h-3 rounded-full bg-white/80" />
-                  </div>
-
-                  <span class="truncate pointer-events-none px-0.5">
-                    {{ displayLabel(task.record) }}
-                  </span>
-
-                  <!-- Right Resize Handle (visible on hover) -->
+                    class="w-full h-[3px] rounded-full"
+                    style="background-color: var(--nc-gantt-bracket, #B8C0CC)"
+                  />
                   <div
-                    class="absolute right-0 top-0 bottom-0 w-2.5 cursor-ew-resize rounded-r-[5px] opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity"
-                    style="background: rgba(0, 0, 0, 0.16)"
-                    @pointerdown.stop="startDrag($event, task, 'resize-right')"
-                  >
-                    <span class="w-[2px] h-3 rounded-full bg-white/80" />
-                  </div>
+                    class="absolute left-0 top-0 w-[2px] h-[7px] rounded-b"
+                    style="background-color: var(--nc-gantt-bracket, #B8C0CC)"
+                  />
+                  <div
+                    class="absolute right-0 top-0 w-[2px] h-[7px] rounded-b"
+                    style="background-color: var(--nc-gantt-bracket, #B8C0CC)"
+                  />
                 </div>
-              </template>
-            </div>
+              </div>
+
+              <!-- Task Row -->
+              <div
+                v-else
+                class="relative"
+                :style="{ height: `${row.height}px` }"
+              >
+                <!-- Milestone Diamond Marker -->
+                <template v-if="useMilestones && row.task.isMilestone">
+                  <div
+                    class="nc-gantt-milestone absolute top-1/2 -translate-y-1/2 flex items-center cursor-pointer z-20 group"
+                    :style="{ left: `${barCoords(row.task).left}px` }"
+                    :data-testid="`gantt-milestone-${row.task.record.id}`"
+                    @pointerdown.stop="startDrag($event, row.task, 'move')"
+                    @click.stop="onBarClick(row.task.record)"
+                    @contextmenu.prevent.stop="openTaskContextMenu($event, row.task)"
+                    @mouseenter="onBarHover($event, row.task)"
+                    @mousemove="onBarHoverMove($event)"
+                    @mouseleave="hoveredTask = null"
+                  >
+                    <div
+                      class="w-[15px] h-[15px] rotate-45 rounded-[2px] transition-transform group-hover:scale-110"
+                      :style="{
+                        backgroundColor: barColorsFor(row.task).bg,
+                        border: `1.5px solid ${barColorsFor(row.task).border}`,
+                      }"
+                    />
+                    <span
+                      class="ml-2.5 text-[12px] font-medium whitespace-nowrap"
+                      :style="{ color: 'var(--nc-text-primary)' }"
+                    >
+                      {{ displayLabel(row.task.record) }}
+                    </span>
+                  </div>
+                </template>
+
+                <!-- Airtable-Style Light Bordered Gantt Task Bar + Title Placed Cleanly to the Right -->
+                <template v-else>
+                  <div
+                    class="nc-gantt-bar absolute top-1/2 -translate-y-1/2 rounded-[5px] flex items-center cursor-grab active:cursor-grabbing z-20 group transition-shadow"
+                    :style="{
+                      left: `${barCoords(row.task).left}px`,
+                      width: `${barCoords(row.task).width}px`,
+                      height: `${barHeightPx}px`,
+                      backgroundColor: barColorsFor(row.task).bg,
+                      border: `1.5px solid ${barColorsFor(row.task).border}`,
+                      boxShadow: lastCascadedIds.has(String(row.task.record.id))
+                        ? '0 0 0 2px rgba(252, 180, 0, 0.55)'
+                        : '0 1px 2px rgba(0, 0, 0, 0.04)',
+                    }"
+                    :data-testid="`gantt-bar-${row.task.record.id}`"
+                    :data-critical="highlightCriticalPath && criticalPath.nodeIds.has(String(row.task.record.id)) ? 'true' : 'false'"
+                    @pointerdown.stop="startDrag($event, row.task, 'move')"
+                    @click.stop="onBarClick(row.task.record)"
+                    @contextmenu.prevent.stop="openTaskContextMenu($event, row.task)"
+                    @mouseenter="onBarHover($event, row.task)"
+                    @mousemove="onBarHoverMove($event)"
+                    @mouseleave="hoveredTask = null"
+                  >
+                    <!-- Left Resize Handle -->
+                    <div
+                      class="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize rounded-l-[4px] opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity"
+                      style="background: rgba(0, 0, 0, 0.08)"
+                      @pointerdown.stop="startDrag($event, row.task, 'resize-left')"
+                    />
+
+                    <!-- Right Resize Handle -->
+                    <div
+                      class="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize rounded-r-[4px] opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity"
+                      style="background: rgba(0, 0, 0, 0.08)"
+                      @pointerdown.stop="startDrag($event, row.task, 'resize-right')"
+                    />
+                  </div>
+
+                  <!-- Dark Legible Task Title Placed to the Right of Bar (Airtable 1:1 Style) -->
+                  <span
+                    class="nc-gantt-bar-label absolute top-1/2 -translate-y-1/2 text-[12px] font-medium whitespace-nowrap pointer-events-none z-[18]"
+                    :style="{
+                      left: `${barCoords(row.task).right + 8}px`,
+                      color: 'var(--nc-text-primary)',
+                    }"
+                  >
+                    {{ displayLabel(row.task.record) }}
+                  </span>
+                </template>
+              </div>
+            </template>
           </div>
         </div>
       </div>
@@ -468,7 +561,7 @@
           </span>
           <button
             type="button"
-            class="w-6 h-6 rounded flex items-center justify-center hover:bg-black/5 cursor-pointer"
+            class="w-6 h-6 rounded flex items-center justify-center hover:bg-black/5 cursor-pointer border-0 bg-transparent"
             :style="{ color: 'var(--nc-text-secondary)' }"
             @click="settingsOpen = false"
           >
@@ -477,7 +570,6 @@
         </div>
 
         <div class="p-4 space-y-4 text-[12px]">
-          <!-- Start Date Field -->
           <div>
             <label class="block font-medium mb-1" :style="{ color: 'var(--nc-text-primary)' }">
               {{ $t('dateDeps.startDateField') }}
@@ -489,7 +581,6 @@
             </a-select>
           </div>
 
-          <!-- End Date Field -->
           <div>
             <label class="block font-medium mb-1" :style="{ color: 'var(--nc-text-primary)' }">
               {{ $t('dateDeps.endDateField') }}
@@ -501,7 +592,6 @@
             </a-select>
           </div>
 
-          <!-- Row Height (Short / Medium) -->
           <div>
             <label class="block font-medium mb-1.5" :style="{ color: 'var(--nc-text-primary)' }">
               {{ $t('ganttPro.rowHeight') }}
@@ -534,7 +624,6 @@
             </div>
           </div>
 
-          <!-- Label Field -->
           <div>
             <label class="block font-medium mb-1" :style="{ color: 'var(--nc-text-primary)' }">
               {{ $t('ganttPro.labelField') }}
@@ -546,7 +635,6 @@
             </a-select>
           </div>
 
-          <!-- Date Visibility (All days / Workdays only) -->
           <div>
             <label class="block font-medium mb-1.5" :style="{ color: 'var(--nc-text-primary)' }">
               {{ $t('ganttPro.dateVisibility') }}
@@ -580,7 +668,6 @@
           </div>
 
           <div class="border-t pt-3 space-y-3" :style="{ borderColor: 'var(--nc-border-subtle)' }">
-            <!-- Use Milestones Toggle -->
             <div class="flex items-center justify-between gap-2">
               <div>
                 <div class="font-medium" :style="{ color: 'var(--nc-text-primary)' }">
@@ -597,7 +684,6 @@
               />
             </div>
 
-            <!-- Milestone Checkbox Field (when Use Milestones ON) -->
             <div v-if="useMilestones && checkboxFields.length > 0">
               <label class="block text-[11px] font-medium mb-1" :style="{ color: 'var(--nc-text-secondary)' }">
                 {{ $t('dateDeps.milestoneField') }}
@@ -609,7 +695,6 @@
               </a-select>
             </div>
 
-            <!-- Highlight Critical Path Toggle -->
             <div class="flex items-center justify-between gap-2">
               <div>
                 <div class="font-medium" :style="{ color: 'var(--nc-text-primary)' }">
@@ -626,7 +711,6 @@
               />
             </div>
 
-            <!-- Dependency Field Info -->
             <div
               class="rounded-md border p-2.5 flex items-center justify-between gap-2"
               :style="{ borderColor: 'var(--nc-border-subtle)', backgroundColor: 'var(--nc-bg-muted)' }"
@@ -641,7 +725,7 @@
               </div>
               <button
                 type="button"
-                class="text-[11px] font-medium hover:underline shrink-0 cursor-pointer"
+                class="text-[11px] font-medium hover:underline shrink-0 cursor-pointer border-0 bg-transparent"
                 style="color: #166ee1"
                 @click="uiStore.openTableTools('date-dependencies')"
               >
@@ -671,7 +755,7 @@
         </div>
       </div>
 
-      <!-- Right-Click Context Menu for Bars & Rows -->
+      <!-- Right-Click Context Menu -->
       <ShellContextMenu
         :open="ctxMenu.open"
         :x="ctxMenu.x"
@@ -690,6 +774,7 @@ import {
   computeCriticalPath,
   diffDaysUtc,
   enumerateDatesUtc,
+  extractResourceList,
   formatIsoDate,
   parseIsoDate,
   UITypes,
@@ -702,9 +787,14 @@ import {
 } from '@nc/shared';
 import { message } from 'ant-design-vue';
 import {
+  ChevronDown,
+  ChevronRight,
   Expand,
+  Flag,
   Flame,
   Link2,
+  Plus,
+  Search,
   Settings2,
   SlidersHorizontal,
   Trash2,
@@ -713,6 +803,8 @@ import {
 import type { ContextMenuItem } from '~/components/shell/ContextMenu.vue';
 
 type GanttScale = 'day' | 'week' | 'month' | 'quarter' | 'year';
+
+const GROUP_ROW_H = 34;
 
 const props = defineProps<{
   tableId: string;
@@ -725,15 +817,23 @@ const props = defineProps<{
 const emit = defineEmits<{
   cascaded: [];
   expandRecord: [record: RecordDto];
+  createRecord: [defaults?: Record<string, any>];
   deleteRecord: [rowId: string | number];
   saveMeta: [metaPatch: Record<string, any>];
 }>();
 
 const api = useApi();
 const uiStore = useUiStore();
+const viewStore = useViewStore();
 const { locale, t } = useI18n();
 const isVi = computed(() => String(locale.value || '').startsWith('vi'));
 
+const groupRowBg = 'var(--nc-gantt-group-bg, #FAFBFD)';
+const groupDividerColor = 'var(--nc-gantt-divider, #DFE2E8)';
+
+const inlineHostReady = ref(false);
+const taskSearch = ref('');
+const collapsedGroups = ref<Set<string>>(new Set());
 const leftPaneRef = ref<HTMLElement | null>(null);
 const rightPaneRef = ref<HTMLElement | null>(null);
 const leftPaneWidth = ref(280);
@@ -789,8 +889,8 @@ const dateFields = computed(() =>
 const checkboxFields = computed(() => props.fields.filter((f) => f.uidt === UITypes.Checkbox));
 const primaryField = computed(() => props.fields.find((f) => f.is_display_value) || props.fields[0]);
 
-const rowHeightPx = computed(() => (rowHeightMode.value === 'medium' ? 48 : 36));
-const barHeightPx = computed(() => (rowHeightMode.value === 'medium' ? 30 : 24));
+const rowHeightPx = computed(() => (rowHeightMode.value === 'medium' ? 46 : 34));
+const barHeightPx = computed(() => (rowHeightMode.value === 'medium' ? 28 : 22));
 
 let hydratingGanttMeta = false;
 let saveGanttTimer: ReturnType<typeof setTimeout> | null = null;
@@ -841,7 +941,10 @@ watch(
     }
     if (selectedMilestoneFieldId.value === undefined) {
       selectedMilestoneFieldId.value =
-        depConfig.value?.milestone_field_id || checkboxFields.value[0]?.id || undefined;
+        depConfig.value?.milestone_field_id ||
+        checkboxFields.value.find((f) => /cột mốc|milestone/i.test(f.title))?.id ||
+        checkboxFields.value[0]?.id ||
+        undefined;
     }
   },
   { immediate: true },
@@ -896,7 +999,7 @@ const startDateFieldTitle = computed(() => {
   const f =
     props.fields.find((x) => x.id === selectedStartFieldId.value) ||
     props.fields.find((x) => x.id === depConfig.value?.start_date_field_id);
-  return f?.title || dateFields.value[0]?.title || 'Start Date';
+  return f?.title || dateFields.value[0]?.title || t('pass2.startDateFallback');
 });
 
 const endDateFieldTitle = computed(() => {
@@ -915,13 +1018,13 @@ const milestoneFieldTitle = computed(() => {
   const f =
     props.fields.find((x) => x.id === selectedMilestoneFieldId.value) ||
     props.fields.find((x) => x.id === depConfig.value?.milestone_field_id);
-  return f?.title || checkboxFields.value[0]?.title || null;
+  return f?.title || checkboxFields.value.find((c) => /cột mốc|milestone/i.test(c.title))?.title || checkboxFields.value[0]?.title || null;
 });
 
 const colWidthPx = computed(() => {
   if (scale.value === 'day') return 44;
   if (scale.value === 'week') return 30;
-  if (scale.value === 'month') return 22;
+  if (scale.value === 'month') return 24;
   if (scale.value === 'quarter') return 12;
   return 6;
 });
@@ -933,12 +1036,36 @@ interface GanttTask {
   isMilestone: boolean;
 }
 
+type GanttRenderRow =
+  | {
+      type: 'group';
+      rowKey: string;
+      groupKey: string;
+      label: string;
+      count: number;
+      pillStyle: Record<string, string>;
+      start: Date | null;
+      end: Date | null;
+      collapsed: boolean;
+      top: number;
+      height: number;
+    }
+  | {
+      type: 'task';
+      rowKey: string;
+      task: GanttTask;
+      top: number;
+      height: number;
+    };
+
 const ganttTasks = computed<GanttTask[]>(() => {
+  const q = taskSearch.value.trim().toLowerCase();
   const out: GanttTask[] = [];
   for (const r of props.records) {
     const s = parseIsoDate(r[startDateFieldTitle.value]);
     const e = parseIsoDate(r[endDateFieldTitle.value]) || s;
     if (!s || !e) continue;
+    if (q && !displayLabel(r).toLowerCase().includes(q)) continue;
     const normS = s <= e ? s : e;
     const normE = e >= s ? e : s;
     const explicitMilestone = milestoneFieldTitle.value ? Boolean(r[milestoneFieldTitle.value]) : false;
@@ -950,6 +1077,126 @@ const ganttTasks = computed<GanttTask[]>(() => {
     });
   }
   return out;
+});
+
+// Active Group By from ViewToolbarControls (viewStore.groups[0])
+const activeGroupConfig = computed(() => viewStore.groups?.[0] || null);
+const activeGroupField = computed(() =>
+  activeGroupConfig.value
+    ? props.fields.find((f) => f.id === activeGroupConfig.value!.field_id) || null
+    : null,
+);
+
+function toggleGroupCollapse(key: string) {
+  const next = new Set(collapsedGroups.value);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  collapsedGroups.value = next;
+}
+
+const ganttRows = computed<GanttRenderRow[]>(() => {
+  const rows: GanttRenderRow[] = [];
+  let cursorY = 0;
+
+  if (!activeGroupField.value) {
+    for (const task of ganttTasks.value) {
+      rows.push({
+        type: 'task',
+        rowKey: `t-${task.record.id}`,
+        task,
+        top: cursorY,
+        height: rowHeightPx.value,
+      });
+      cursorY += rowHeightPx.value;
+    }
+    return rows;
+  }
+
+  const gf = activeGroupField.value;
+  const dirMul = activeGroupConfig.value?.direction === 'desc' ? -1 : 1;
+  const optMap = new Map<string, { bg: string; color: string; order: number }>();
+  if (Array.isArray(gf.options_json?.options)) {
+    gf.options_json.options.forEach((opt: any, idx: number) => {
+      if (opt?.title) {
+        optMap.set(String(opt.title), {
+          bg: opt.color || '#e5e7eb',
+          color: '#1d1f25',
+          order: idx,
+        });
+      }
+    });
+  }
+
+  const bucketMap = new Map<string, GanttTask[]>();
+  for (const task of ganttTasks.value) {
+    const raw = task.record[gf.title];
+    const keys =
+      gf.uidt === UITypes.MultiSelect
+        ? extractResourceList(raw)
+        : [raw === null || raw === undefined || raw === '' ? '' : String(raw)];
+    const primaryKey = keys[0] || '';
+    if (!bucketMap.has(primaryKey)) bucketMap.set(primaryKey, []);
+    bucketMap.get(primaryKey)!.push(task);
+  }
+
+  const sortedEntries = Array.from(bucketMap.entries()).sort(([a], [b]) => {
+    const aEmpty = !a || a === 'Unassigned';
+    const bEmpty = !b || b === 'Unassigned';
+    if (aEmpty !== bEmpty) return aEmpty ? 1 : -1;
+    const oa = optMap.get(a)?.order;
+    const ob = optMap.get(b)?.order;
+    if (oa !== undefined && ob !== undefined) return (oa - ob) * dirMul;
+    if (oa !== undefined) return -1;
+    if (ob !== undefined) return 1;
+    return a.localeCompare(b) * dirMul;
+  });
+
+  for (const [key, tasks] of sortedEntries) {
+    const oc = optMap.get(key);
+    let minS: Date | null = null;
+    let maxE: Date | null = null;
+    for (const tk of tasks) {
+      if (!minS || tk.start < minS) minS = tk.start;
+      if (!maxE || tk.end > maxE) maxE = tk.end;
+    }
+    const collapsed = collapsedGroups.value.has(key);
+    rows.push({
+      type: 'group',
+      rowKey: `g-${key || '__empty__'}`,
+      groupKey: key || '__empty__',
+      label: !key || key === 'Unassigned' ? t('timelinePro.unassigned') : key,
+      count: tasks.length,
+      pillStyle: oc
+        ? { backgroundColor: oc.bg, color: oc.color }
+        : { backgroundColor: 'var(--nc-bg-muted)', color: 'var(--nc-text-primary)' },
+      start: minS,
+      end: maxE,
+      collapsed,
+      top: cursorY,
+      height: GROUP_ROW_H,
+    });
+    cursorY += GROUP_ROW_H;
+
+    if (!collapsed) {
+      for (const task of tasks) {
+        rows.push({
+          type: 'task',
+          rowKey: `t-${key}-${task.record.id}`,
+          task,
+          top: cursorY,
+          height: rowHeightPx.value,
+        });
+        cursorY += rowHeightPx.value;
+      }
+    }
+  }
+
+  return rows;
+});
+
+const totalCanvasHeightPx = computed(() => {
+  const last = ganttRows.value[ganttRows.value.length - 1];
+  return last ? last.top + last.height + 24 : 360;
 });
 
 const criticalPath = computed(() =>
@@ -965,10 +1212,13 @@ const windowRange = computed(() => {
   let maxD = addDaysUtc(today, 30);
   for (const t of ganttTasks.value) {
     if (t.start < minD) minD = addDaysUtc(t.start, -4);
-    if (t.end > maxD) maxD = addDaysUtc(t.end, 12);
+    if (t.end > maxD) maxD = addDaysUtc(t.end, 16);
   }
   return { start: minD, end: maxD };
 });
+
+const VI_WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const EN_WD = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 const allDays = computed(() => {
   const todayIso = formatIsoDate(parseIsoDate(new Date().toISOString())!);
@@ -980,6 +1230,7 @@ const allDays = computed(() => {
       iso,
       isToday: iso === todayIso,
       isWeekend: wd === 0 || wd === 6,
+      wdShort: isVi.value ? VI_WD[wd] : EN_WD[wd],
       dayLabel: String(d.getUTCDate()),
       monthKey: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`,
       monthLabel: isVi.value
@@ -1003,7 +1254,6 @@ function dateToColIndex(d: Date): number {
   const iso = formatIsoDate(d);
   const direct = dayIndexByIso.value.get(iso);
   if (direct !== undefined) return direct;
-  // When workdaysOnly hides weekends, snap to nearest visible day
   for (let i = 0; i < visibleDays.value.length; i++) {
     if (visibleDays.value[i].date.getTime() >= d.getTime()) return i;
   }
@@ -1036,7 +1286,7 @@ const weekGroups = computed(() => {
   return groups;
 });
 
-const totalWidthPx = computed(() => Math.max(700, visibleDays.value.length * colWidthPx.value));
+const totalWidthPx = computed(() => Math.max(820, visibleDays.value.length * colWidthPx.value));
 
 const ganttTodayOffsetPx = computed(() => {
   const idx = visibleDays.value.findIndex((d) => d.isToday);
@@ -1062,12 +1312,29 @@ function scrollToData(instant = false) {
   });
 }
 
+function emitAddRecord(isMilestone: boolean) {
+  const todayIso = formatIsoDate(parseIsoDate(new Date().toISOString())!);
+  const defaults: Record<string, any> = {};
+  if (startDateFieldTitle.value) defaults[startDateFieldTitle.value] = todayIso;
+  if (endDateFieldTitle.value) defaults[endDateFieldTitle.value] = todayIso;
+  if (isMilestone && milestoneFieldTitle.value) {
+    defaults[milestoneFieldTitle.value] = true;
+  }
+  emit('createRecord', defaults);
+}
+
 watch(scale, () => {
   nextTick(() => scrollToData(true));
 });
 
 onMounted(() => {
-  setTimeout(() => scrollToData(true), 150);
+  nextTick(() => {
+    inlineHostReady.value = Boolean(document.getElementById('nc-view-inline-controls-host'));
+  });
+  setTimeout(() => {
+    inlineHostReady.value = Boolean(document.getElementById('nc-view-inline-controls-host'));
+    scrollToData(true);
+  }, 150);
   if (import.meta.client) {
     window.addEventListener('nc-date-deps-updated', onDepsUpdatedEvent);
   }
@@ -1106,6 +1373,14 @@ const dragState = reactive<{
   deltaDays: 0,
 });
 
+function rangeCoords(s: Date, e: Date) {
+  const startIdx = dateToColIndex(s);
+  const endIdx = Math.max(startIdx, dateToColIndex(e));
+  const left = startIdx * colWidthPx.value + 2;
+  const width = Math.max(20, (endIdx - startIdx + 1) * colWidthPx.value - 4);
+  return { left, width, right: left + width };
+}
+
 function barCoords(task: GanttTask) {
   let s = task.start;
   let e = task.end;
@@ -1121,60 +1396,111 @@ function barCoords(task: GanttTask) {
       if (nextE >= s) e = nextE;
     }
   }
-  const startIdx = dateToColIndex(s);
-  const endIdx = Math.max(startIdx, dateToColIndex(e));
-  const left = startIdx * colWidthPx.value + 2;
-  const width = Math.max(22, (endIdx - startIdx + 1) * colWidthPx.value - 4);
-  return { left, width, right: left + width };
+  return rangeCoords(s, e);
 }
 
 function rowStripeColor(rec: RecordDto): string | null {
   return props.rowColors?.[String(rec.id)] || null;
 }
 
+// Airtable-Style Light Bordered Gantt Bar Palette (crisp white/pastel + 1.5px border)
 function barColorsFor(task: GanttTask) {
   const id = String(task.record.id);
   if (highlightCriticalPath.value) {
     if (criticalPath.value.nodeIds.has(id)) {
-      return { bg: '#fcb400', border: '#d99b00', text: '#1d1f25' };
+      return {
+        bg: 'var(--nc-gantt-crit-bg, #FFFDF5)',
+        border: '#FCB400',
+      };
     }
-    return { bg: '#aaaaaa', border: '#8f8f8f', text: '#ffffff' };
+    return {
+      bg: 'var(--nc-gantt-bar-bg, #FFFFFF)',
+      border: 'var(--nc-gantt-bar-muted-border, #D1D5DB)',
+    };
   }
   const custom = rowStripeColor(task.record);
   if (custom) {
-    return { bg: custom, border: custom, text: '#ffffff' };
+    return {
+      bg: `${custom}20`,
+      border: custom,
+    };
   }
-  return { bg: '#166ee1', border: '#125bb8', text: '#ffffff' };
+  return {
+    bg: 'var(--nc-gantt-bar-bg, #FFFFFF)',
+    border: 'var(--nc-gantt-bar-border, #CBD2D9)',
+  };
+}
+
+// Smooth rounded-corner orthogonal SVG path helper
+function buildRoundedConnectorPath(x1: number, y1: number, x2: number, y2: number): string {
+  const r = 5;
+  const dy = y2 - y1;
+  const sy = dy >= 0 ? 1 : -1;
+  const absDy = Math.abs(dy);
+
+  if (absDy < 2) {
+    return `M ${x1} ${y1} L ${x2} ${y2}`;
+  }
+
+  if (x2 >= x1 + 16) {
+    const midX = Math.round((x1 + x2) / 2);
+    const rr = Math.min(r, absDy / 2, (midX - x1) / 2, (x2 - midX) / 2);
+    return [
+      `M ${x1} ${y1}`,
+      `L ${midX - rr} ${y1}`,
+      `Q ${midX} ${y1} ${midX} ${y1 + sy * rr}`,
+      `L ${midX} ${y2 - sy * rr}`,
+      `Q ${midX} ${y2} ${midX + rr} ${y2}`,
+      `L ${x2} ${y2}`,
+    ].join(' ');
+  }
+
+  const outX = x1 + 12;
+  const inX = x2 - 12;
+  const midY = Math.round((y1 + y2) / 2);
+  const rr = Math.min(r, Math.abs(midY - y1) / 2, 6);
+  return [
+    `M ${x1} ${y1}`,
+    `L ${outX - rr} ${y1}`,
+    `Q ${outX} ${y1} ${outX} ${y1 + sy * rr}`,
+    `L ${outX} ${midY - sy * rr}`,
+    `Q ${outX} ${midY} ${outX - rr} ${midY}`,
+    `L ${inX + rr} ${midY}`,
+    `Q ${inX} ${midY} ${inX} ${midY + sy * rr}`,
+    `L ${inX} ${y2 - sy * rr}`,
+    `Q ${inX} ${y2} ${inX + rr} ${y2}`,
+    `L ${x2} ${y2}`,
+  ].join(' ');
 }
 
 const svgEdges = computed(() => {
-  const indexMap = new Map<string, { task: GanttTask; rowIdx: number }>();
-  ganttTasks.value.forEach((task, rowIdx) => {
-    indexMap.set(String(task.record.id), { task, rowIdx });
-  });
+  const rowMap = new Map<string, { task: GanttTask; centerY: number }>();
+  for (const r of ganttRows.value) {
+    if (r.type === 'task') {
+      rowMap.set(String(r.task.record.id), {
+        task: r.task,
+        centerY: r.top + r.height / 2,
+      });
+    }
+  }
 
   const out: Array<{ id: string; path: string; stroke: string; strokeWidth: number; markerEnd: string }> = [];
   for (const dep of dependencies.value) {
-    const pred = indexMap.get(String(dep.predecessor_row_id));
-    const succ = indexMap.get(String(dep.successor_row_id));
+    const pred = rowMap.get(String(dep.predecessor_row_id));
+    const succ = rowMap.get(String(dep.successor_row_id));
     if (!pred || !succ) continue;
 
     const pBox = barCoords(pred.task);
     const sBox = barCoords(succ.task);
     const x1 = dep.type === 'SS' || dep.type === 'SF' ? pBox.left : pBox.right;
-    const y1 = pred.rowIdx * rowHeightPx.value + rowHeightPx.value / 2;
+    const y1 = pred.centerY;
     const x2 = dep.type === 'FF' || dep.type === 'SF' ? sBox.right : sBox.left;
-    const y2 = succ.rowIdx * rowHeightPx.value + rowHeightPx.value / 2;
+    const y2 = succ.centerY;
 
-    const midX = x2 >= x1 + 16 ? (x1 + x2) / 2 : x1 + 14;
-    const path =
-      x2 >= x1 + 16
-        ? `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`
-        : `M ${x1} ${y1} L ${x1 + 14} ${y1} L ${x1 + 14} ${(y1 + y2) / 2} L ${x2 - 14} ${(y1 + y2) / 2} L ${x2 - 14} ${y2} L ${x2} ${y2}`;
-
+    const path = buildRoundedConnectorPath(x1, y1, x2, y2);
     const isCrit = highlightCriticalPath.value && criticalPath.value.edgeIds.has(dep.id);
-    const stroke = highlightCriticalPath.value ? (isCrit ? '#fcb400' : '#c4c7ce') : '#64748b';
-    const strokeWidth = isCrit ? 2.4 : 1.5;
+    const stroke = highlightCriticalPath.value ? (isCrit ? '#fcb400' : '#d1d5db') : '#9ca3af';
+    const strokeWidth = isCrit ? 1.8 : 1.25;
     const markerEnd = highlightCriticalPath.value
       ? isCrit
         ? 'url(#gantt-arrow-critical)'
@@ -1319,7 +1645,7 @@ function startDrag(ev: PointerEvent, task: GanttTask, mode: 'move' | 'resize-lef
       }
       emit('cascaded');
     } catch (err: any) {
-      message.error(err?.data?.message || err?.message || 'Reschedule failed');
+      message.error(err?.data?.message || err?.message || t('pass2.rescheduleFailed'));
     }
   };
 
@@ -1366,7 +1692,7 @@ async function createDep() {
     await loadGanttMeta();
     message.success(t('dateDeps.linkCreated'));
   } catch (err: any) {
-    message.error(err?.data?.message || err?.message || 'Failed to link dependency');
+    message.error(err?.data?.message || err?.message || t('pass2.linkDepFailed'));
   } finally {
     savingDep.value = false;
   }
@@ -1378,7 +1704,7 @@ async function removeDep(id: string) {
     await loadGanttMeta();
     message.info(t('dateDeps.linkDeleted'));
   } catch (err: any) {
-    message.error(err?.data?.message || err?.message || 'Failed to remove dependency');
+    message.error(err?.data?.message || err?.message || t('pass2.unlinkDepFailed'));
   }
 }
 

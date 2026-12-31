@@ -624,6 +624,10 @@ function showLockedCellPopover(coord: GridCellCoord, field: FieldDto) {
   }, 5000);
 }
 
+function isFieldWriteLocked(field?: FieldDto | null): boolean {
+  return Boolean(!field || field.is_computed || field.is_system || field.options_json?.readOnlyLock?.locked === true);
+}
+
 function startEditing(coord: GridCellCoord, initialText: string | null = null) {
   if (props.readOnly) return;
   const item = renderRows.value[coord.row];
@@ -1581,13 +1585,35 @@ async function onKeydown(e: KeyboardEvent) {
         await historyStore.redo(t('batch4.actionRedone'));
       } else {
         const batch = undoStack.popRedo();
-        batch?.forEach((entry) => emit('cell-change', entry.rowId, entry.fieldTitle, entry.newValue));
+        if (batch) {
+          let skippedLocked = 0;
+          batch.forEach((entry) => {
+            const colDef = visibleColumns.value.find((c) => c.field.title === entry.fieldTitle);
+            if (colDef && isFieldWriteLocked(colDef.field)) {
+              skippedLocked += 1;
+              return;
+            }
+            emit('cell-change', entry.rowId, entry.fieldTitle, entry.newValue);
+          });
+          if (skippedLocked > 0) message.warning(t('pass2.lockedCellsSkipped', { count: skippedLocked }));
+        }
       }
     } else if (historyStore.canUndo) {
       await historyStore.undo(t('batch4.actionUndone'));
     } else {
       const batch = undoStack.popUndo();
-      batch?.forEach((entry) => emit('cell-change', entry.rowId, entry.fieldTitle, entry.oldValue));
+      if (batch) {
+        let skippedLocked = 0;
+        batch.forEach((entry) => {
+          const colDef = visibleColumns.value.find((c) => c.field.title === entry.fieldTitle);
+          if (colDef && isFieldWriteLocked(colDef.field)) {
+            skippedLocked += 1;
+            return;
+          }
+          emit('cell-change', entry.rowId, entry.fieldTitle, entry.oldValue);
+        });
+        if (skippedLocked > 0) message.warning(t('pass2.lockedCellsSkipped', { count: skippedLocked }));
+      }
     }
     return;
   }
@@ -1617,6 +1643,11 @@ async function onKeydown(e: KeyboardEvent) {
   if (isMod && e.key.toLowerCase() === 'v' && activeCell.value) {
     const activeCol = visibleColumns.value[activeCell.value.col];
     if (activeCol?.field.uidt === UITypes.Attachment) {
+      if (activeCol.field.options_json?.readOnlyLock?.locked === true) {
+        e.preventDefault();
+        showLockedCellPopover(activeCell.value, activeCol.field);
+        return;
+      }
       return;
     }
     e.preventDefault();
@@ -1624,6 +1655,7 @@ async function onKeydown(e: KeyboardEvent) {
       const text = await navigator.clipboard.readText();
       const matrix = parseTsvMatrix(text);
       const undoBatch: GridUndoEntry[] = [];
+      let skippedLocked = 0;
       const isScalar = matrix.length === 1 && matrix[0].length === 1;
       const allRanges = [
         ...extraSelectionRanges.value,
@@ -1647,6 +1679,10 @@ async function onKeydown(e: KeyboardEvent) {
               visited.add(key);
               const colDef = visibleColumns.value[c];
               if (!colDef || colDef.field.is_computed || colDef.field.is_system) continue;
+              if (colDef.field.options_json?.readOnlyLock?.locked === true) {
+                skippedLocked += 1;
+                continue;
+              }
               undoBatch.push({
                 rowId: item.record.id,
                 fieldTitle: colDef.field.title,
@@ -1670,6 +1706,10 @@ async function onKeydown(e: KeyboardEvent) {
           rowVals.forEach((cellVal, cOff) => {
             const colDef = visibleColumns.value[anchorCol + cOff];
             if (!colDef || colDef.field.is_computed || colDef.field.is_system) return;
+            if (colDef.field.options_json?.readOnlyLock?.locked === true) {
+              skippedLocked += 1;
+              return;
+            }
             undoBatch.push({
               rowId: item.record.id,
               fieldTitle: colDef.field.title,
@@ -1680,7 +1720,14 @@ async function onKeydown(e: KeyboardEvent) {
           });
         });
       }
-      undoStack.push(undoBatch);
+      if (undoBatch.length > 0) undoStack.push(undoBatch);
+      if (skippedLocked > 0) {
+        message.warning(
+          undoBatch.length > 0
+            ? t('pass2.lockedCellsSkipped', { count: skippedLocked })
+            : t('pass2.allSelectedCellsLocked'),
+        );
+      }
     } catch {
       // clipboard unavailable
     }
@@ -1704,6 +1751,7 @@ async function onKeydown(e: KeyboardEvent) {
     ];
     const visited = new Set<string>();
     const undoBatch: GridUndoEntry[] = [];
+    let skippedLocked = 0;
     for (const range of allRanges) {
       const r0 = Math.min(range.start.row, range.end.row);
       const r1 = Math.max(range.start.row, range.end.row);
@@ -1718,6 +1766,10 @@ async function onKeydown(e: KeyboardEvent) {
           visited.add(key);
           const colDef = visibleColumns.value[c];
           if (!colDef || colDef.field.is_computed || colDef.field.is_system) continue;
+          if (colDef.field.options_json?.readOnlyLock?.locked === true) {
+            skippedLocked += 1;
+            continue;
+          }
           const oldVal = item.record[colDef.field.title];
           if (oldVal === null || oldVal === undefined || oldVal === '') continue;
           const cleared = colDef.field.uidt === UITypes.Checkbox ? false : null;
@@ -1727,6 +1779,13 @@ async function onKeydown(e: KeyboardEvent) {
       }
     }
     if (undoBatch.length > 0) undoStack.push(undoBatch);
+    if (skippedLocked > 0) {
+      message.warning(
+        undoBatch.length > 0
+          ? t('pass2.lockedCellsSkipped', { count: skippedLocked })
+          : t('pass2.allSelectedCellsLocked'),
+      );
+    }
     return;
   }
 
@@ -1813,6 +1872,11 @@ async function onPaste(e: ClipboardEvent) {
   const item = renderRows.value[activeCell.value.row];
   const col = visibleColumns.value[activeCell.value.col];
   if (!item || item.kind !== 'record' || !col || col.field.uidt !== UITypes.Attachment) {
+    return;
+  }
+  if (col.field.options_json?.readOnlyLock?.locked === true) {
+    e.preventDefault();
+    showLockedCellPopover(activeCell.value, col.field);
     return;
   }
   const images = extractClipboardImages(e.clipboardData);

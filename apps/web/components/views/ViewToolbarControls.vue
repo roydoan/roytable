@@ -1,7 +1,8 @@
 <template>
-  <div class="flex items-center justify-end gap-1.5 nc-no-scrollbar min-w-0 flex-1">
-    <!-- 1. Hide Fields Popover (340px wide, 36px rows, 16px field icons + Hide all / Show all) -->
+  <div class="flex items-center justify-end gap-1 nc-no-scrollbar min-w-0 shrink-0">
+    <!-- 1. Hide Fields Popover (Grid/List/Gallery/Kanban only; omitted on Timeline/Gantt/Calendar for Airtable 1-bar parity) -->
     <a-popover
+      v-if="!isUnifiedCompactView"
       :open="!isViewLocked && fieldsPopoverOpen"
       trigger="click"
       placement="bottomLeft"
@@ -74,9 +75,9 @@
               <div class="w-6 shrink-0 flex items-center justify-center">
                 <a-popconfirm
                   v-if="!f.is_system && !f.is_display_value"
-                  :title="`Delete field '${f.title}'?`"
-                  ok-text="Delete"
-                  cancel-text="Cancel"
+                  :title="$t('pass2.deleteFieldConfirm', { title: f.title })"
+                  :ok-text="$t('pass2.deleteShort')"
+                  :cancel-text="$t('pass2.cancelShort')"
                   @confirm="deleteField(f.id)"
                 >
                   <button
@@ -112,7 +113,7 @@
       <template #content>
         <div
           class="space-y-3 p-1.5"
-          :class="viewStore.filters.length === 0 ? 'w-[360px]' : 'w-[600px] max-w-[92vw]'"
+          :class="viewStore.filters.length === 0 ? 'w-[360px]' : 'w-[780px] max-w-[95vw]'"
         >
           <div class="flex items-center justify-between">
             <span class="text-[13.5px] font-semibold">{{ $t('shell.toolbar.filter') }}</span>
@@ -127,7 +128,7 @@
             <a-input
               v-model:value="aiFilterPrompt"
               class="!h-[36px] !text-[13.5px]"
-              placeholder="✨ Ask RoyAI (e.g. Status is Done and Budget > 100)"
+              :placeholder="$t('conditionBuilder.aiFilterPlaceholder')"
               @press-enter="applyInlineAiFilter"
             />
             <a-button
@@ -144,7 +145,7 @@
             {{ $t('views.noFilters') }}
           </div>
 
-          <div v-else class="space-y-2 max-h-[260px] overflow-y-auto">
+          <div v-else class="space-y-2 max-h-[280px] overflow-y-auto">
             <div
               v-for="(flt, idx) in viewStore.filters"
               :key="flt.id"
@@ -158,25 +159,27 @@
               <a-select
                 v-if="idx > 0"
                 size="small"
-                style="width: 64px"
+                style="width: 74px"
+                class="shrink-0"
                 :value="flt.logical_op"
                 @change="(v: any) => updateFlt(flt.id, { logical_op: v })"
               >
-                <a-select-option value="and">AND</a-select-option>
-                <a-select-option value="or">OR</a-select-option>
+                <a-select-option value="and">{{ $t('conditionBuilder.and') }}</a-select-option>
+                <a-select-option value="or">{{ $t('conditionBuilder.or') }}</a-select-option>
               </a-select>
-              <span v-else class="w-[64px] text-center opacity-60">Where</span>
+              <span v-else class="w-[74px] text-center opacity-60 shrink-0">{{ $t('conditionBuilder.where') }}</span>
 
               <template v-if="flt.is_group">
-                <span class="flex-1 font-semibold text-[#166EE1]">Filter Group</span>
-                <a-button size="small" @click="addChildFilter(flt.id)">+ Rule</a-button>
+                <span class="flex-1 font-semibold text-[#166EE1]">{{ $t('conditionBuilder.filterGroup') }}</span>
+                <a-button size="small" @click="addChildFilter(flt.id)">+ {{ $t('conditionBuilder.addRule') }}</a-button>
               </template>
               <template v-else>
                 <a-select
                   size="small"
-                  style="width: 120px"
+                  style="width: 132px"
+                  class="shrink-0"
                   :value="flt.field_id"
-                  @change="(v: any) => updateFlt(flt.id, { field_id: v })"
+                  @change="(v: any) => onFilterFieldChange(flt, String(v))"
                 >
                   <a-select-option v-for="f in fields" :key="f.id" :value="f.id">
                     {{ f.title }}
@@ -185,26 +188,25 @@
 
                 <a-select
                   size="small"
-                  style="width: 124px"
+                  style="width: 184px"
+                  class="shrink-0"
                   :value="flt.comparison_op"
-                  @change="(v: any) => updateFlt(flt.id, { comparison_op: v })"
+                  @change="(v: any) => onFilterOpChange(flt, String(v))"
                 >
                   <a-select-option v-for="op in filterOpsForField(flt.field_id)" :key="op.value" :value="op.value">
                     {{ op.label }}
                   </a-select-option>
                 </a-select>
 
-                <a-input
-                  v-if="!['isBlank', 'isNotBlank', 'isChecked', 'isUnchecked'].includes(flt.comparison_op || '')"
-                  size="small"
-                  style="width: 112px"
-                  :value="flt.value_json ?? ''"
-                  placeholder="Value or $currentUser"
-                  @change="(e: any) => updateFlt(flt.id, { value_json: e.target.value })"
+                <ViewsConditionValueInput
+                  :field="fieldById(flt.field_id)"
+                  :op="flt.comparison_op || 'eq'"
+                  :model-value="flt.value_json"
+                  @update:model-value="(val: any) => updateFlt(flt.id, { value_json: val })"
                 />
               </template>
 
-              <a-button size="small" danger type="text" @click="removeFlt(flt.id)">×</a-button>
+              <a-button size="small" danger type="text" class="shrink-0" @click="removeFlt(flt.id)">×</a-button>
             </div>
           </div>
 
@@ -361,8 +363,8 @@
               :value="srt.direction"
               @change="(v: any) => updateSrt(srt.id, { direction: v })"
             >
-              <a-select-option value="asc">Asc</a-select-option>
-              <a-select-option value="desc">Desc</a-select-option>
+              <a-select-option value="asc">{{ $t('pass2.ascShort') }}</a-select-option>
+              <a-select-option value="desc">{{ $t('pass2.descShort') }}</a-select-option>
             </a-select>
             <a-button size="small" danger type="text" @click="removeSrt(srt.id)">×</a-button>
           </div>
@@ -408,7 +410,7 @@
       @update:open="(v: boolean) => guardPopoverOpen(v, (val) => (colorPopoverOpen = val))"
     >
       <template #content>
-        <div class="nc-color-popover p-1.5" :style="{ width: colorMode === 'conditions' ? '560px' : '360px', maxWidth: '92vw' }">
+        <div class="nc-color-popover p-1.5" :style="{ width: colorMode === 'conditions' ? '760px' : '360px', maxWidth: '95vw' }">
           <!-- MODE 0: Root Choice (Select field vs Conditions) -->
           <div v-if="colorMode === 'none'" class="space-y-1.5">
             <button
@@ -632,8 +634,9 @@
                     <a-select
                       size="small"
                       style="width: 132px"
+                      class="shrink-0"
                       :value="clause.fieldId"
-                      @change="(v: any) => updateColorClause(rIdx, cIdx, { fieldId: String(v) })"
+                      @change="(v: any) => onColorClauseFieldChange(rIdx, cIdx, String(v))"
                     >
                       <a-select-option v-for="f in fields" :key="f.id" :value="f.id">
                         {{ f.title }}
@@ -642,9 +645,10 @@
 
                     <a-select
                       size="small"
-                      style="width: 118px"
+                      style="width: 184px"
+                      class="shrink-0"
                       :value="clause.op"
-                      @change="(v: any) => updateColorClause(rIdx, cIdx, { op: String(v) as any })"
+                      @change="(v: any) => onColorClauseOpChange(rIdx, cIdx, String(v))"
                     >
                       <a-select-option
                         v-for="op in filterOpsForField(clause.fieldId)"
@@ -655,32 +659,12 @@
                       </a-select-option>
                     </a-select>
 
-                    <template v-if="!['isBlank', 'isNotBlank'].includes(clause.op)">
-                      <a-select
-                        v-if="optionsForSelectFieldId(clause.fieldId).length > 0"
-                        size="small"
-                        style="flex: 1; min-width: 110px"
-                        :value="clause.value ?? undefined"
-                        :placeholder="$t('colorConfig.valuePlaceholder')"
-                        @change="(v: any) => updateColorClause(rIdx, cIdx, { value: String(v) })"
-                      >
-                        <a-select-option
-                          v-for="opt in optionsForSelectFieldId(clause.fieldId)"
-                          :key="opt.title"
-                          :value="opt.title"
-                        >
-                          {{ opt.title }}
-                        </a-select-option>
-                      </a-select>
-                      <a-input
-                        v-else
-                        size="small"
-                        style="flex: 1; min-width: 110px"
-                        :value="clause.value ?? ''"
-                        :placeholder="$t('colorConfig.valuePlaceholder')"
-                        @change="(e: any) => updateColorClause(rIdx, cIdx, { value: e.target.value })"
-                      />
-                    </template>
+                    <ViewsConditionValueInput
+                      :field="fieldById(clause.fieldId)"
+                      :op="clause.op"
+                      :model-value="clause.value"
+                      @update:model-value="(val: any) => updateColorClause(rIdx, cIdx, { value: val })"
+                    />
 
                     <button
                       v-if="rule.conditions.length > 1"
@@ -733,8 +717,9 @@
       </button>
     </a-popover>
 
-    <!-- 6. Record Height Popover (Short / Medium / Tall / Extra + Wrap headers toggle) -->
+    <!-- 6. Record Height Popover (Grid/List/Gallery/Kanban only; Timeline/Gantt manage height in their own settings) -->
     <a-popover
+      v-if="!isUnifiedCompactView"
       :open="!isViewLocked && rowHeightPopoverOpen"
       trigger="click"
       placement="bottomLeft"
@@ -854,7 +839,7 @@
         <p class="opacity-70 m-0 text-xs">{{ $t('phase3.governance.copyViewConfigDesc') }}</p>
         <div class="space-y-1.5">
           <label class="block text-xs font-semibold">{{ $t('p1.copyConfig.sourceLabel') }}</label>
-          <a-select v-model:value="copyTargetViewId" style="width: 100%" placeholder="Select view">
+          <a-select v-model:value="copyTargetViewId" style="width: 100%" :placeholder="$t('pass2.selectViewPlaceholder')">
             <a-select-option
               v-for="v in siblingViews"
               :key="v.id"
@@ -909,6 +894,7 @@ import { message } from 'ant-design-vue';
 import {
   AIRTABLE_40_COLORS,
   getSwatchTextColor,
+  parseConditionDateValue,
   UITypes,
   type FieldDto,
   type ViewColorConditionClause,
@@ -1016,7 +1002,7 @@ async function copyFiltersFromView(sourceViewId: string) {
       t('p2.filterCopy.copied', { count: srcFilters.length, view: srcView?.title || '' }),
     );
   } catch (err: any) {
-    message.error(err?.data?.message || err?.message || 'Failed to copy filters');
+    message.error(err?.data?.message || err?.message || t('pass2.copyFiltersFailed'));
   }
 }
 
@@ -1029,6 +1015,9 @@ const isBookmarked = computed(() =>
 );
 
 const isViewLocked = computed(() => viewStore.activeView?.lock_type === 'locked');
+const isUnifiedCompactView = computed(() =>
+  ['timeline', 'gantt', 'calendar'].includes(String(viewStore.activeView?.type || '').toLowerCase()),
+);
 const lockReason = computed(() =>
   String((viewStore.activeView?.meta_json as any)?.lockReason || '').trim(),
 );
@@ -1117,7 +1106,7 @@ async function persistColorConfig(immediate = false) {
       await viewStore.updateView(props.viewId, { meta_json: nextMeta } as any);
       await viewStore.fetchViewRecords(props.baseId, props.tableId, props.viewId);
     } catch (err: any) {
-      message.error(err?.data?.message || err?.message || 'Failed to save color settings');
+      message.error(err?.data?.message || err?.message || t('pass2.saveColorFailed'));
     }
   };
   if (colorSaveTimer) clearTimeout(colorSaveTimer);
@@ -1258,6 +1247,53 @@ async function updateRuleConjunction(rIdx: number, conj: 'and' | 'or') {
   await persistColorConfig(true);
 }
 
+function fieldById(fieldId?: string | null): FieldDto | null {
+  if (!fieldId) return null;
+  return props.fields.find((x) => x.id === fieldId) || null;
+}
+
+function isDateUidt(uidt?: string | null): boolean {
+  return Boolean(
+    uidt &&
+      [UITypes.Date, UITypes.DateTime, UITypes.CreatedTime, UITypes.LastModifiedTime].includes(
+        uidt as UITypes,
+      ),
+  );
+}
+
+function defaultEmptyValueForField(fieldId?: string | null): any {
+  const f = fieldById(fieldId);
+  if (f && isDateUidt(f.uidt)) return { mode: 'exact_date', date: '' };
+  return '';
+}
+
+function defaultOpForField(fieldId?: string | null): string {
+  return filterOpsForField(fieldId)[0]?.value || 'eq';
+}
+
+async function onColorClauseFieldChange(rIdx: number, cIdx: number, newFieldId: string) {
+  await updateColorClause(rIdx, cIdx, {
+    fieldId: newFieldId,
+    op: defaultOpForField(newFieldId) as any,
+    value: defaultEmptyValueForField(newFieldId),
+  });
+}
+
+async function onColorClauseOpChange(rIdx: number, cIdx: number, newOp: string) {
+  const clause = localColorConfig.value.rules?.[rIdx]?.conditions?.[cIdx];
+  const f = fieldById(clause?.fieldId);
+  const patch: Partial<ViewColorConditionClause> = { op: newOp as any };
+  if (f && (f.uidt === UITypes.SingleSelect || f.uidt === UITypes.MultiSelect)) {
+    const curVal = clause?.value;
+    if ((newOp === 'anyOf' || newOp === 'notAnyOf') && !Array.isArray(curVal)) {
+      patch.value = curVal ? [String(curVal)] : [];
+    } else if ((newOp === 'eq' || newOp === 'neq') && Array.isArray(curVal)) {
+      patch.value = curVal[0] ?? '';
+    }
+  }
+  await updateColorClause(rIdx, cIdx, patch);
+}
+
 async function updateColorClause(
   rIdx: number,
   cIdx: number,
@@ -1280,7 +1316,14 @@ async function addColorClause(rIdx: number) {
   const f = props.fields[0];
   rules[rIdx] = {
     ...rule,
-    conditions: [...rule.conditions, { fieldId: f?.id || '', op: 'eq', value: '' }],
+    conditions: [
+      ...rule.conditions,
+      {
+        fieldId: f?.id || '',
+        op: defaultOpForField(f?.id) as any,
+        value: defaultEmptyValueForField(f?.id),
+      },
+    ],
   };
   localColorConfig.value = { ...localColorConfig.value, rules };
   await persistColorConfig(true);
@@ -1300,9 +1343,27 @@ async function removeColorClause(rIdx: number, cIdx: number) {
 function summarizeColorRule(rule: ViewColorConditionRule): string {
   const first = rule.conditions?.[0];
   if (!first || !first.fieldId) return t('colorConfig.defineCondition');
-  const fName = fieldName(first.fieldId);
+  const f = fieldById(first.fieldId);
+  const fName = f?.title || '';
   const opLabel = filterOpsForField(first.fieldId).find((o) => o.value === first.op)?.label || first.op;
-  const valPart = ['isBlank', 'isNotBlank'].includes(first.op) ? '' : ` ${first.value ?? ''}`;
+  let valPart = '';
+  if (!['isBlank', 'isNotBlank', 'isChecked', 'isUnchecked'].includes(first.op)) {
+    if (f && isDateUidt(f.uidt)) {
+      const parsed = parseConditionDateValue(first.value);
+      if (parsed.mode === 'exact_date') {
+        valPart = parsed.date ? ` ${parsed.date}` : '';
+      } else if (parsed.mode === 'days_ago' || parsed.mode === 'days_from_now') {
+        const dStr = parsed.days !== '' && parsed.days !== null && parsed.days !== undefined ? `${parsed.days} ` : '';
+        valPart = ` ${dStr}${t(`conditionBuilder.date_${parsed.mode}`)}`;
+      } else {
+        valPart = ` ${t(`conditionBuilder.date_${parsed.mode}`)}`;
+      }
+    } else if (Array.isArray(first.value)) {
+      valPart = first.value.length > 0 ? ` ${first.value.join(', ')}` : '';
+    } else if (first.value !== null && first.value !== undefined && String(first.value) !== '') {
+      valPart = ` ${first.value}`;
+    }
+  }
   const extra = rule.conditions.length > 1 ? ` (+${rule.conditions.length - 1})` : '';
   return `${t('colorConfig.whereLabel')} ${fName} ${opLabel}${valPart}${extra}`;
 }
@@ -1322,7 +1383,7 @@ async function applyInlineAiFilter() {
     );
     const rules = (res?.rules || []).filter((r) => r.fieldId);
     if (rules.length === 0) {
-      message.warning('No matching filter rules could be parsed for this table');
+      message.warning(t('pass2.aiFilterNoRules'));
       return;
     }
     for (const r of rules) {
@@ -1335,72 +1396,65 @@ async function applyInlineAiFilter() {
       });
     }
     aiFilterPrompt.value = '';
-    message.success(`Applied ${rules.length} AI filter rule(s)`);
+    message.success(t('pass2.aiFilterApplied', { count: rules.length }));
   } catch (err: any) {
-    message.error(err?.data?.message || err?.message || 'AI filter failed');
+    message.error(err?.data?.message || err?.message || t('pass2.aiFilterFailed'));
   } finally {
     runningAiFilter.value = false;
   }
 }
 
-const filterOps = [
-  { value: 'eq', label: 'is equal' },
-  { value: 'neq', label: 'is not equal' },
-  { value: 'like', label: 'contains' },
-  { value: 'notLike', label: 'does not contain' },
-  { value: 'anyOf', label: 'is any of' },
-  { value: 'notAnyOf', label: 'is none of' },
+const filterOps = computed(() => [
+  { value: 'eq', label: t('conditionBuilder.opEq') },
+  { value: 'neq', label: t('conditionBuilder.opNeq') },
+  { value: 'like', label: t('conditionBuilder.opContains') },
+  { value: 'notLike', label: t('conditionBuilder.opNotContains') },
+  { value: 'anyOf', label: t('conditionBuilder.opAnyOf') },
+  { value: 'notAnyOf', label: t('conditionBuilder.opNotAnyOf') },
   { value: 'gt', label: '>' },
   { value: 'lt', label: '<' },
   { value: 'gte', label: '>=' },
   { value: 'lte', label: '<=' },
-  { value: 'isBlank', label: 'is empty' },
-  { value: 'isNotBlank', label: 'is not empty' },
-];
+  { value: 'isBlank', label: t('conditionBuilder.opIsEmpty') },
+  { value: 'isNotBlank', label: t('conditionBuilder.opIsNotEmpty') },
+]);
 
 function filterOpsForField(fieldId?: string | null) {
   const f = props.fields.find((x) => x.id === fieldId);
-  if (!f) return filterOps;
+  if (!f) return filterOps.value;
   if (f.uidt === UITypes.Checkbox) {
     return [
-      { value: 'isChecked', label: 'is checked' },
-      { value: 'isUnchecked', label: 'is unchecked' },
+      { value: 'isChecked', label: t('conditionBuilder.opIsChecked') },
+      { value: 'isUnchecked', label: t('conditionBuilder.opIsUnchecked') },
     ];
   }
   if (f.uidt === UITypes.SingleSelect) {
     return [
-      { value: 'eq', label: 'is' },
-      { value: 'neq', label: 'is not' },
-      { value: 'anyOf', label: 'is any of' },
-      { value: 'notAnyOf', label: 'is none of' },
-      { value: 'isBlank', label: 'is empty' },
-      { value: 'isNotBlank', label: 'is not empty' },
+      { value: 'eq', label: t('conditionBuilder.opEq') },
+      { value: 'neq', label: t('conditionBuilder.opNeq') },
+      { value: 'anyOf', label: t('conditionBuilder.opAnyOf') },
+      { value: 'notAnyOf', label: t('conditionBuilder.opNotAnyOf') },
+      { value: 'isBlank', label: t('conditionBuilder.opIsEmpty') },
+      { value: 'isNotBlank', label: t('conditionBuilder.opIsNotEmpty') },
     ];
   }
   if (f.uidt === UITypes.MultiSelect) {
     return [
-      { value: 'anyOf', label: 'has any of' },
-      { value: 'notAnyOf', label: 'has none of' },
-      { value: 'isBlank', label: 'is empty' },
-      { value: 'isNotBlank', label: 'is not empty' },
+      { value: 'anyOf', label: t('conditionBuilder.opHasAnyOf') },
+      { value: 'notAnyOf', label: t('conditionBuilder.opHasNoneOf') },
+      { value: 'isBlank', label: t('conditionBuilder.opIsEmpty') },
+      { value: 'isNotBlank', label: t('conditionBuilder.opIsNotEmpty') },
     ];
   }
-  if (
-    [
-      UITypes.Date,
-      UITypes.DateTime,
-      UITypes.CreatedTime,
-      UITypes.LastModifiedTime,
-    ].includes(f.uidt as UITypes)
-  ) {
+  if (isDateUidt(f.uidt)) {
     return [
-      { value: 'eq', label: 'is' },
-      { value: 'isBefore', label: 'is before' },
-      { value: 'isAfter', label: 'is after' },
-      { value: 'isOnOrBefore', label: 'is on or before' },
-      { value: 'isOnOrAfter', label: 'is on or after' },
-      { value: 'isBlank', label: 'is empty' },
-      { value: 'isNotBlank', label: 'is not empty' },
+      { value: 'eq', label: t('conditionBuilder.opEq') },
+      { value: 'isBefore', label: t('conditionBuilder.opIsBefore') },
+      { value: 'isAfter', label: t('conditionBuilder.opIsAfter') },
+      { value: 'isOnOrBefore', label: t('conditionBuilder.opIsOnOrBefore') },
+      { value: 'isOnOrAfter', label: t('conditionBuilder.opIsOnOrAfter') },
+      { value: 'isBlank', label: t('conditionBuilder.opIsEmpty') },
+      { value: 'isNotBlank', label: t('conditionBuilder.opIsNotEmpty') },
     ];
   }
   if (
@@ -1425,17 +1479,17 @@ function filterOpsForField(fieldId?: string | null) {
       { value: 'lt', label: '<' },
       { value: 'gte', label: '≥' },
       { value: 'lte', label: '≤' },
-      { value: 'isBlank', label: 'is empty' },
-      { value: 'isNotBlank', label: 'is not empty' },
+      { value: 'isBlank', label: t('conditionBuilder.opIsEmpty') },
+      { value: 'isNotBlank', label: t('conditionBuilder.opIsNotEmpty') },
     ];
   }
   return [
-    { value: 'like', label: 'contains' },
-    { value: 'notLike', label: 'does not contain' },
-    { value: 'eq', label: 'is' },
-    { value: 'neq', label: 'is not' },
-    { value: 'isBlank', label: 'is empty' },
-    { value: 'isNotBlank', label: 'is not empty' },
+    { value: 'like', label: t('conditionBuilder.opContains') },
+    { value: 'notLike', label: t('conditionBuilder.opNotContains') },
+    { value: 'eq', label: t('conditionBuilder.opEq') },
+    { value: 'neq', label: t('conditionBuilder.opNeq') },
+    { value: 'isBlank', label: t('conditionBuilder.opIsEmpty') },
+    { value: 'isNotBlank', label: t('conditionBuilder.opIsNotEmpty') },
   ];
 }
 
@@ -1545,7 +1599,7 @@ async function quickBatchRunAiField(field: FieldDto) {
       `✨ ${field.title}: updated ${res?.updated ?? 0} / ${res?.processed ?? 0} rows (${res?.skipped ?? 0} skipped)`,
     );
   } catch (err: any) {
-    message.error(err?.data?.message || err?.message || 'Batch AI run failed');
+    message.error(err?.data?.message || err?.message || t('pass2.batchAiFailed'));
   }
 }
 
@@ -1555,24 +1609,48 @@ async function setFieldAgg(fieldId: string, aggregation: any) {
 }
 
 async function addSimpleFilter(isGroup: boolean) {
+  const defaultFid = props.fields[0]?.id;
   await viewStore.addFilter(props.baseId, props.tableId, props.viewId, {
     is_group: isGroup,
-    field_id: isGroup ? null : props.fields[0]?.id,
-    comparison_op: isGroup ? null : 'eq',
-    value_json: '',
+    field_id: isGroup ? null : defaultFid,
+    comparison_op: isGroup ? null : defaultOpForField(defaultFid),
+    value_json: isGroup ? '' : defaultEmptyValueForField(defaultFid),
     logical_op: 'and',
   });
 }
 
 async function addChildFilter(parentGroupId: string) {
+  const defaultFid = props.fields[0]?.id;
   await viewStore.addFilter(props.baseId, props.tableId, props.viewId, {
     parent_group_id: parentGroupId,
     is_group: false,
-    field_id: props.fields[0]?.id,
-    comparison_op: 'eq',
-    value_json: '',
+    field_id: defaultFid,
+    comparison_op: defaultOpForField(defaultFid),
+    value_json: defaultEmptyValueForField(defaultFid),
     logical_op: 'and',
   });
+}
+
+async function onFilterFieldChange(flt: any, newFieldId: string) {
+  await updateFlt(flt.id, {
+    field_id: newFieldId,
+    comparison_op: defaultOpForField(newFieldId),
+    value_json: defaultEmptyValueForField(newFieldId),
+  });
+}
+
+async function onFilterOpChange(flt: any, newOp: string) {
+  const f = fieldById(flt.field_id);
+  const patch: Record<string, any> = { comparison_op: newOp };
+  if (f && (f.uidt === UITypes.SingleSelect || f.uidt === UITypes.MultiSelect)) {
+    const curVal = flt.value_json;
+    if ((newOp === 'anyOf' || newOp === 'notAnyOf') && !Array.isArray(curVal)) {
+      patch.value_json = curVal ? [String(curVal)] : [];
+    } else if ((newOp === 'eq' || newOp === 'neq') && Array.isArray(curVal)) {
+      patch.value_json = curVal[0] ?? '';
+    }
+  }
+  await updateFlt(flt.id, patch);
 }
 
 async function updateFlt(id: string, patch: Record<string, any>) {
@@ -1613,7 +1691,7 @@ async function onHeightSelect(info: { key: string | number }) {
   try {
     await viewStore.updateView(props.viewId, { row_height: String(info.key) as any });
   } catch (err: any) {
-    message.error(err?.data?.message || err?.message || 'View is locked');
+    message.error(err?.data?.message || err?.message || t('pass2.viewIsLocked'));
   }
 }
 
@@ -1622,7 +1700,7 @@ async function toggleWrapHeaders(val: boolean) {
     const nextMeta = { ...((viewStore.activeView?.meta_json as any) || {}), wrapHeaders: val };
     await viewStore.updateView(props.viewId, { meta_json: nextMeta } as any);
   } catch (err: any) {
-    message.error(err?.data?.message || err?.message || 'Failed to update header wrapping');
+    message.error(err?.data?.message || err?.message || t('pass2.updateHeaderWrapFailed'));
   }
 }
 
@@ -1631,7 +1709,7 @@ async function toggleAutoSort(val: boolean) {
     const nextMeta = { ...((viewStore.activeView?.meta_json as any) || {}), autoSort: val };
     await viewStore.updateView(props.viewId, { meta_json: nextMeta } as any);
   } catch (err: any) {
-    message.error(err?.data?.message || err?.message || 'Failed to update auto-sort setting');
+    message.error(err?.data?.message || err?.message || t('pass2.updateAutoSortFailed'));
   }
 }
 
@@ -1644,7 +1722,7 @@ async function toggleViewBookmark() {
     entity_id: props.viewId,
     title: `${baseStore.activeTable?.title || ''} · ${viewStore.activeView.title}`,
   });
-  message.success(added ? 'View bookmarked' : 'Bookmark removed');
+  message.success(added ? t('pass2.viewBookmarked') : t('pass2.bookmarkRemoved'));
 }
 
 async function onGovernanceAction(info: { key: string | number }) {
@@ -1655,7 +1733,7 @@ async function onGovernanceAction(info: { key: string | number }) {
     copyConfigModal.value = true;
   } else if (key === 'duplicate') {
     await baseStore.duplicateView(wid, props.baseId, props.viewId);
-    message.success('View duplicated');
+    message.success(t('pass2.viewDuplicated'));
   } else if (key === 'print') {
     if (import.meta.client) window.print();
   } else if (key === 'share') {
@@ -1732,9 +1810,9 @@ async function confirmCopyConfig() {
       await viewStore.refreshAll(props.baseId, props.tableId, props.viewId);
     }
     copyConfigModal.value = false;
-    message.success('View configuration copied');
+    message.success(t('pass2.viewConfigCopied'));
   } catch (err: any) {
-    message.error(err?.data?.message || 'Failed to copy view configuration');
+    message.error(err?.data?.message || t('pass2.viewConfigCopyFailed'));
   }
 }
 
@@ -1755,9 +1833,9 @@ async function deleteField(fieldId: string) {
       await baseStore.loadBase(baseStore.currentBase.workspace_id, baseStore.currentBase.id);
     }
     await viewStore.fetchViewRecords(props.baseId, props.tableId, props.viewId);
-    message.success('Field deleted');
+    message.success(t('pass2.fieldDeleted'));
   } catch (err: any) {
-    message.error(err?.data?.message || err?.message || 'Failed to delete field');
+    message.error(err?.data?.message || err?.message || t('pass2.fieldDeleteFailed'));
   }
 }
 </script>

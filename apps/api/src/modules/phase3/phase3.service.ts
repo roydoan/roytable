@@ -1105,18 +1105,42 @@ export class Phase3Service {
       .first();
     if (!tpl) throw new NotFoundException('Record template not found');
 
+    const tableFields = await this.db.meta('fields').where({ table_id: tableId });
+    const fieldByKey = new Map<string, any>();
+    for (const f of tableFields) {
+      if (f.title) fieldByKey.set(String(f.title), f);
+      if (f.column_name) fieldByKey.set(String(f.column_name), f);
+    }
+
     const todayIso = new Date().toISOString().slice(0, 10);
     const resolvedTplValues: Record<string, any> = {};
     for (const [k, v] of Object.entries(tpl.values_json || {})) {
       resolvedTplValues[k] = v === '$TODAY' ? todayIso : v;
     }
 
+    const skippedLockedFields: string[] = [];
+    const filterUnlocked = (entries: Record<string, any>) => {
+      const clean: Record<string, any> = {};
+      for (const [k, v] of Object.entries(entries)) {
+        const fld = fieldByKey.get(k);
+        if (fld && (fld.is_computed || fld.is_system || fld.options_json?.readOnlyLock?.locked === true)) {
+          if (!skippedLockedFields.includes(fld.title || k)) {
+            skippedLockedFields.push(fld.title || k);
+          }
+          continue;
+        }
+        clean[k] = v;
+      }
+      return clean;
+    };
+
     const { rowId, ...restOverrides } = overrides || {};
     if (rowId !== undefined && rowId !== null && rowId !== '') {
-      // Apply template to an existing row: fill ONLY empty cells without overwriting non-empty values
+      // Apply template to an existing row: fill ONLY empty editable cells without failing on locked fields
       const existing = await this.recordsService.getOne(table.base_id, tableId, rowId, userId);
+      const merged = filterUnlocked({ ...resolvedTplValues, ...restOverrides });
       const patch: Record<string, any> = {};
-      for (const [k, v] of Object.entries({ ...resolvedTplValues, ...restOverrides })) {
+      for (const [k, v] of Object.entries(merged)) {
         const cur = existing?.[k];
         const isEmpty =
           cur === null ||
@@ -1127,11 +1151,15 @@ export class Phase3Service {
           patch[k] = v;
         }
       }
-      if (Object.keys(patch).length === 0) return existing;
-      return this.recordsService.update(table.base_id, tableId, rowId, userId, patch);
+      if (Object.keys(patch).length === 0) {
+        return { ...existing, skippedLockedFields };
+      }
+      const updated = await this.recordsService.update(table.base_id, tableId, rowId, userId, patch);
+      return { ...(updated as any), skippedLockedFields };
     }
 
-    const payload = { ...resolvedTplValues, ...restOverrides };
-    return this.recordsService.create(table.base_id, tableId, userId, payload);
+    const payload = filterUnlocked({ ...resolvedTplValues, ...restOverrides });
+    const created = await this.recordsService.create(table.base_id, tableId, userId, payload);
+    return { ...(created as any), skippedLockedFields };
   }
 }

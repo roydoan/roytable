@@ -185,8 +185,9 @@
           </a-dropdown>
         </div>
 
-        <!-- Right Cluster: Hide fields | Filter | Group | Sort | Color | Row height | Search | Presence | Fullscreen -->
-        <div class="flex items-center justify-end gap-1.5 min-w-0 flex-1">
+        <!-- Right Cluster: Unified View-Specific Controls + Filter | Group | Sort | Color | Search | Presence | Fullscreen -->
+        <div class="flex items-center justify-end gap-1.5 min-w-0 flex-1 overflow-x-auto nc-no-scrollbar">
+          <div id="nc-view-inline-controls-host" class="flex items-center gap-1 shrink-0" />
           <ViewsViewToolbarControls
             v-if="baseStore.activeTable && activeViewId"
             :base-id="bid"
@@ -374,6 +375,7 @@
           :view-meta="viewStore.activeView?.meta_json"
           @cascaded="onExpandedSaved"
           @expand-record="openExpandedRecord"
+          @create-record="openNewRecordModal"
           @delete-record="handleDeleteRecord"
           @save-meta="handleSaveViewMeta"
         />
@@ -1156,16 +1158,22 @@ async function applyTemplateToTargetRow(templateId: string, createNewRow: boolea
       !createNewRow && applyTemplateTargetRow.value
         ? { rowId: applyTemplateTargetRow.value.id }
         : {};
-    await api.post(`/api/v1/tables/${activeTableId.value}/templates/${templateId}/apply`, body);
+    const res: any = await api.post(`/api/v1/tables/${activeTableId.value}/templates/${templateId}/apply`, body);
     if (activeViewId.value) {
       await viewStore.fetchViewRecords(bid.value, activeTableId.value, activeViewId.value);
     }
     applyTemplateModalOpen.value = false;
-    message.success(
-      createNewRow ? t('templatesPro.appliedNewRowToast') : t('templatesPro.appliedToRowToast'),
-    );
+    if (Array.isArray(res?.skippedLockedFields) && res.skippedLockedFields.length > 0) {
+      message.warning(
+        t('pass2.templateSkippedLocked', { fields: res.skippedLockedFields.join(', ') }),
+      );
+    } else {
+      message.success(
+        createNewRow ? t('templatesPro.appliedNewRowToast') : t('templatesPro.appliedToRowToast'),
+      );
+    }
   } catch (err: any) {
-    message.error(err?.data?.message || 'Failed to apply template');
+    message.error(err?.data?.message || t('pass2.templateApplyFailed'));
   } finally {
     applyingTemplateId.value = null;
   }
@@ -1454,16 +1462,22 @@ async function applyRecordTemplate(templateId: string, title: string) {
   if (!activeTableId.value) return;
   const api = useApi();
   try {
-    await api.request(`/api/v1/tables/${activeTableId.value}/templates/${templateId}/apply`, {
+    const res: any = await api.request(`/api/v1/tables/${activeTableId.value}/templates/${templateId}/apply`, {
       method: 'POST',
       body: {},
     });
     if (activeViewId.value) {
       await viewStore.fetchViewRecords(bid.value, activeTableId.value, activeViewId.value);
     }
-    message.success(`Created record from template "${title}"`);
+    if (Array.isArray(res?.skippedLockedFields) && res.skippedLockedFields.length > 0) {
+      message.warning(
+        t('pass2.templateSkippedLocked', { fields: res.skippedLockedFields.join(', ') }),
+      );
+    } else {
+      message.success(t('pass2.templateAppliedTitle', { title }));
+    }
   } catch (err: any) {
-    message.error(err?.data?.message || 'Failed to apply template');
+    message.error(err?.data?.message || t('pass2.templateApplyFailed'));
   }
 }
 

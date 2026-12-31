@@ -13,8 +13,9 @@ export function useApi() {
 
   async function request<T>(path: string, options: Record<string, any> = {}): Promise<T> {
     const token = getToken();
+    const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
       ...(options.headers || {}),
     };
     if (token) {

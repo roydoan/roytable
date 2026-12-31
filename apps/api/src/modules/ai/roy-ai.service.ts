@@ -35,7 +35,7 @@ import { ViewsService } from '../views/views.service';
 import { AiGatewayService } from './ai-gateway.service';
 import type { LlmToolSpec } from './llm-provider.interface';
 
-const DESTRUCTIVE_TOOLS = new Set(['delete_table', 'delete_field', 'delete_record']);
+const DESTRUCTIVE_TOOLS = new Set(['delete_table', 'delete_field', 'delete_record', 'delete_records']);
 const MAX_AGENT_STEPS = 5;
 const MAX_TOOL_OBSERVATION_CHARS = 24_000;
 const BULK_UPDATE_CONFIRM_THRESHOLD = 5;
@@ -347,6 +347,36 @@ const NOCOAI_TOOLS: LlmToolSpec[] = [
       required: ['rowId'],
     },
   },
+  {
+    name: 'delete_records',
+    description:
+      'DESTRUCTIVE: Soft-delete multiple records matching rowIds[] OR structured filters[] (requires explicit user confirmation). Deleted records are moved safely to Trash.',
+    parameters: {
+      type: 'object',
+      properties: {
+        tableId: { type: 'string' },
+        tableTitle: { type: 'string' },
+        rowIds: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Explicit list of record IDs to soft-delete',
+        },
+        filters: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              field: { type: 'string' },
+              op: { type: 'string', enum: ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains'] },
+              value: {},
+            },
+            required: ['field', 'op', 'value'],
+          },
+          description: 'Filter criteria to select matching records for soft-deletion',
+        },
+      },
+    },
+  },
 ];
 
 @Injectable()
@@ -426,6 +456,7 @@ export class RoyAiService {
       provider?: AiProviderType;
       model?: string;
       activeTableId?: string;
+      locale?: string;
     },
   ) {
     const session = await this.getSession(sessionId, user);
@@ -455,7 +486,7 @@ export class RoyAiService {
       `Available tables: ${schemaSummary || 'none'}.`,
       dto.activeTableId ? `Currently active tableId: ${dto.activeTableId}.` : '',
       'You can read schemas, query/search/analyze records (ACL & RLS enforced), create/update records, read/update RoyTable Docs, list/run workflows, and create/delete Bases, Tables, Fields, Views, Workflows, Dashboards, Classic Apps, or Docs.',
-      'For counting, summing, averaging, min/max, or grouping across a table, ALWAYS call aggregate_records first for 100% exact SQL results across all active rows instead of manually adding up list_records JSON. For browsing individual rows or details, use get_table_schema / list_records. Respond in the same language as the user (Vietnamese or English).',
+      'For counting, summing, averaging, min/max, or grouping across a table, ALWAYS call aggregate_records first for 100% exact SQL results across all active rows instead of manually adding up list_records JSON. For browsing individual rows or details, use get_table_schema / list_records. If any write tool fails because a field is locked/read-only, clearly tell the user which field is locked and cannot be modified. Respond in the same language as the user (Vietnamese or English).',
       activeSkillsPrompt,
     ]
       .filter(Boolean)
@@ -508,13 +539,20 @@ export class RoyAiService {
       for (const call of llmRes.toolCalls) {
         const bulkGuard =
           call.name === 'bulk_update_records'
-            ? await this.checkBulkUpdateGuardrail(session.base_id, call.arguments || {}, user, dto.activeTableId)
+            ? await this.checkBulkUpdateGuardrail(session.base_id, call.arguments || {}, user, dto.activeTableId, dto.locale)
             : null;
 
         if (DESTRUCTIVE_TOOLS.has(call.name) || bulkGuard?.requiresConfirmation) {
           const summary =
             bulkGuard?.summary ||
-            `Confirm destructive action: ${call.name}(${JSON.stringify(call.arguments || {})})`;
+            (await this.buildDestructiveConfirmationSummary(
+              session.base_id,
+              call.name,
+              call.arguments || {},
+              user,
+              dto.activeTableId,
+              dto.locale,
+            ));
           const conf: AiPendingConfirmation = {
             confirmationId: generateShortId('aic', 10),
             toolName: call.name,
@@ -551,7 +589,7 @@ export class RoyAiService {
               `TOOL_RESULT ${call.name} (ok): ${compact.length > MAX_TOOL_OBSERVATION_CHARS ? compact.slice(0, MAX_TOOL_OBSERVATION_CHARS) + '...(truncated)' : compact}`,
             );
           } catch (err: any) {
-            const errMsg = err?.message || 'Tool execution failed';
+            const errMsg = this.formatToolError(err, dto.locale);
             toolRecords.push({
               toolName: call.name,
               args: call.arguments || {},
@@ -660,6 +698,7 @@ export class RoyAiService {
       provider?: AiProviderType;
       model?: string;
       activeTableId?: string;
+      locale?: string;
     },
     emit: (event: string, data: any) => void,
   ) {
@@ -692,7 +731,7 @@ export class RoyAiService {
       `You are RoyAI, an autonomous ERP copilot for base ${session.base_id} (workspace ${session.workspace_id}).`,
       `Available tables: ${schemaSummary || 'none'}.`,
       dto.activeTableId ? `Currently active tableId: ${dto.activeTableId}.` : '',
-      'For counting, summing, averaging, min/max, or grouping across a table, ALWAYS call aggregate_records first for 100% exact SQL results across all active rows instead of manually adding up list_records JSON. For browsing individual rows or details, use get_table_schema / list_records. Respond in the same language as the user (Vietnamese or English).',
+      'For counting, summing, averaging, min/max, or grouping across a table, ALWAYS call aggregate_records first for 100% exact SQL results across all active rows instead of manually adding up list_records JSON. For browsing individual rows or details, use get_table_schema / list_records. If any write tool fails because a field is locked/read-only, clearly tell the user which field is locked and cannot be modified. Respond in the same language as the user (Vietnamese or English).',
       activeSkillsPrompt,
     ]
       .filter(Boolean)
@@ -749,13 +788,20 @@ export class RoyAiService {
 
         const bulkGuard =
           call.name === 'bulk_update_records'
-            ? await this.checkBulkUpdateGuardrail(session.base_id, call.arguments || {}, user, dto.activeTableId)
+            ? await this.checkBulkUpdateGuardrail(session.base_id, call.arguments || {}, user, dto.activeTableId, dto.locale)
             : null;
 
         if (DESTRUCTIVE_TOOLS.has(call.name) || bulkGuard?.requiresConfirmation) {
           const summary =
             bulkGuard?.summary ||
-            `Confirm destructive action: ${call.name}(${JSON.stringify(call.arguments || {})})`;
+            (await this.buildDestructiveConfirmationSummary(
+              session.base_id,
+              call.name,
+              call.arguments || {},
+              user,
+              dto.activeTableId,
+              dto.locale,
+            ));
           const conf: AiPendingConfirmation = {
             confirmationId: generateShortId('aic', 10),
             toolName: call.name,
@@ -795,7 +841,7 @@ export class RoyAiService {
             );
             emit('tool_done', { tool: call.name, summary: `${call.name} completed`, ok: true });
           } catch (err: any) {
-            const errMsg = err?.message || 'Tool execution failed';
+            const errMsg = this.formatToolError(err, dto.locale);
             toolRecords.push({
               toolName: call.name,
               args: call.arguments || {},
@@ -826,13 +872,20 @@ export class RoyAiService {
       });
     }
 
+    const isVi = this.isViLocale(dto.locale);
     const fullReply =
       finalContent ||
       (latestConfirmation
-        ? `⚠️ ${latestConfirmation.summary}. Please confirm or reject before I execute this destructive change.`
+        ? isVi
+          ? `⚠️ ${latestConfirmation.summary}. Vui lòng bấm Xác nhận hoặc Hủy trước khi tôi thực thi thay đổi này.`
+          : `⚠️ ${latestConfirmation.summary}. Please confirm or reject before I execute this destructive change.`
         : toolRecords.length > 0
-          ? `Executed ${toolRecords.filter((t) => t.ok).length}/${toolRecords.length} tool(s).`
-          : 'Ready to help.');
+          ? isVi
+            ? `Đã thực thi ${toolRecords.filter((t) => t.ok).length}/${toolRecords.length} công cụ.`
+            : `Executed ${toolRecords.filter((t) => t.ok).length}/${toolRecords.length} tool(s).`
+          : isVi
+            ? 'Sẵn sàng hỗ trợ bạn.'
+            : 'Ready to help.');
 
     // Stream token chunks cleanly over SSE
     const chunks = fullReply.match(/\S+\s*|\n/g) || [fullReply];
@@ -878,7 +931,7 @@ export class RoyAiService {
   async confirmToolCall(
     sessionId: string,
     user: AuthenticatedUser,
-    dto: { confirmationId: string; approve: boolean },
+    dto: { confirmationId: string; approve: boolean; locale?: string },
   ) {
     const session = await this.getSession(sessionId, user);
     const pending: AiPendingConfirmation[] = Array.isArray(session.pending_confirmations_json)
@@ -914,12 +967,17 @@ export class RoyAiService {
       }
     }
 
+    const isVi = this.isViLocale(dto.locale);
     const followUp: AiChatMessage = {
       id: generateShortId('aic', 8),
       role: 'assistant',
       content: dto.approve
-        ? `✅ Confirmed and executed ${conf.toolName}.`
-        : `❌ Cancelled destructive action ${conf.toolName}.`,
+        ? isVi
+          ? `✅ Đã xác nhận và thực thi ${conf.toolName}.`
+          : `✅ Confirmed and executed ${conf.toolName}.`
+        : isVi
+          ? `❌ Đã hủy thao tác ${conf.toolName}.`
+          : `❌ Cancelled destructive action ${conf.toolName}.`,
       toolCalls: dto.approve
         ? [{ toolName: conf.toolName, args: conf.args, ok: true, result: executionResult }]
         : undefined,
@@ -994,12 +1052,79 @@ export class RoyAiService {
     return mapped;
   }
 
+  private isViLocale(locale?: string | null): boolean {
+    return Boolean(locale && String(locale).trim().toLowerCase().startsWith('vi'));
+  }
+
+  private formatToolError(err: any, locale?: string | null): string {
+    const raw = String(err?.message || 'Tool execution failed');
+    if (this.isViLocale(locale) && /is locked for editing|read-only/i.test(raw)) {
+      return `Trường đang được khóa chỉ đọc nên không thể chỉnh sửa (${raw})`;
+    }
+    return raw;
+  }
+
+  private async buildDestructiveConfirmationSummary(
+    baseId: string,
+    toolName: string,
+    args: Record<string, any>,
+    user: AuthenticatedUser,
+    activeTableId?: string,
+    locale?: string,
+  ): Promise<string> {
+    const isVi = this.isViLocale(locale);
+    if (toolName === 'delete_records') {
+      try {
+        const tid = await this.resolveTargetTableId(baseId, args.tableId, args.tableTitle, activeTableId);
+        if (Array.isArray(args.rowIds) && args.rowIds.length > 0) {
+          const previewIds = args.rowIds.slice(0, 5).join(', ');
+          return isVi
+            ? `Xác nhận chuyển ${args.rowIds.length} bản ghi (#${previewIds}) vào Thùng rác`
+            : `Confirm moving ${args.rowIds.length} record(s) (#${previewIds}) to Trash`;
+        }
+        if (Array.isArray(args.filters) && args.filters.length > 0) {
+          const matched = await this.recordsService.findMatchingRowIdsForAi(
+            baseId,
+            tid,
+            user,
+            args.filters,
+            500,
+          );
+          return isVi
+            ? `Xác nhận chuyển ${matched.totalMatched} bản ghi khớp trong bảng "${matched.tableTitle}" vào Thùng rác`
+            : `Confirm moving ${matched.totalMatched} matching record(s) in "${matched.tableTitle}" to Trash`;
+        }
+      } catch {
+        // fallback below
+      }
+    } else if (toolName === 'delete_record') {
+      return isVi
+        ? `Xác nhận chuyển bản ghi #${args.rowId} vào Thùng rác`
+        : `Confirm moving record #${args.rowId} to Trash`;
+    } else if (toolName === 'delete_table') {
+      const targetName = args.tableTitle || args.tableId || '';
+      return isVi
+        ? `Xác nhận xóa bảng "${targetName}"`
+        : `Confirm deleting table "${targetName}"`;
+    } else if (toolName === 'delete_field') {
+      const fieldName = args.fieldTitle || args.fieldId || '';
+      return isVi
+        ? `Xác nhận xóa trường "${fieldName}"`
+        : `Confirm deleting field "${fieldName}"`;
+    }
+    return isVi
+      ? `Xác nhận thao tác nguy hiểm: ${toolName}(${JSON.stringify(args)})`
+      : `Confirm destructive action: ${toolName}(${JSON.stringify(args)})`;
+  }
+
   private async checkBulkUpdateGuardrail(
     baseId: string,
     args: Record<string, any>,
     user: AuthenticatedUser,
     activeTableId?: string,
+    locale?: string,
   ): Promise<{ requiresConfirmation: boolean; affectedCount: number; summary?: string }> {
+    const isVi = this.isViLocale(locale);
     const tid = await this.resolveTargetTableId(baseId, args.tableId, args.tableTitle, activeTableId);
     let affectedCount = 0;
     let tableTitle = args.tableTitle || tid;
@@ -1007,7 +1132,9 @@ export class RoyAiService {
 
     if (Array.isArray(args.updates) && args.updates.length > 0) {
       affectedCount = args.updates.length;
-      previewDesc = `${affectedCount} explicit row update(s)`;
+      previewDesc = isVi
+        ? `${affectedCount} cập nhật theo dòng`
+        : `${affectedCount} explicit row update(s)`;
     } else if (args.data && typeof args.data === 'object') {
       const matched = await this.recordsService.findMatchingRowIdsForAi(
         baseId,
@@ -1018,14 +1145,18 @@ export class RoyAiService {
       );
       affectedCount = matched.totalMatched;
       tableTitle = matched.tableTitle || tableTitle;
-      previewDesc = `set ${JSON.stringify(args.data)} on ${affectedCount} matching row(s)`;
+      previewDesc = isVi
+        ? `đặt ${JSON.stringify(args.data)} trên ${affectedCount} bản ghi khớp`
+        : `set ${JSON.stringify(args.data)} on ${affectedCount} matching row(s)`;
     }
 
     if (affectedCount > BULK_UPDATE_CONFIRM_THRESHOLD) {
       return {
         requiresConfirmation: true,
         affectedCount,
-        summary: `Confirm bulk update on ${affectedCount} records in "${tableTitle}" (${previewDesc})`,
+        summary: isVi
+          ? `Xác nhận cập nhật hàng loạt ${affectedCount} bản ghi trong bảng "${tableTitle}" (${previewDesc})`
+          : `Confirm bulk update on ${affectedCount} records in "${tableTitle}" (${previewDesc})`,
       };
     }
     return { requiresConfirmation: false, affectedCount };
@@ -1265,6 +1396,40 @@ export class RoyAiService {
       case 'delete_record': {
         const tid = await this.resolveTargetTableId(baseId, args.tableId, args.tableTitle, activeTableId);
         return this.recordsService.softDelete(baseId, tid, args.rowId, user);
+      }
+      case 'delete_records': {
+        const tid = await this.resolveTargetTableId(baseId, args.tableId, args.tableTitle, activeTableId);
+        let targetIds: string[] = [];
+        if (Array.isArray(args.rowIds) && args.rowIds.length > 0) {
+          targetIds = args.rowIds.map((x: any) => String(x)).filter(Boolean).slice(0, 500);
+        } else if (Array.isArray(args.filters) && args.filters.length > 0) {
+          const matched = await this.recordsService.findMatchingRowIdsForAi(
+            baseId,
+            tid,
+            user,
+            args.filters,
+            500,
+          );
+          targetIds = matched.rowIds;
+        } else {
+          throw new BadRequestException('delete_records requires either non-empty rowIds[] or filters[]');
+        }
+        const deletedIds: string[] = [];
+        const errors: string[] = [];
+        for (const rid of targetIds) {
+          try {
+            await this.recordsService.softDelete(baseId, tid, rid, user);
+            deletedIds.push(rid);
+          } catch (err: any) {
+            errors.push(`Row ${rid}: ${err?.message || 'failed'}`);
+          }
+        }
+        return {
+          deletedCount: deletedIds.length,
+          failedCount: errors.length,
+          rowIds: deletedIds,
+          ...(errors.length > 0 ? { errors: errors.slice(0, 10) } : {}),
+        };
       }
       default:
         throw new BadRequestException(`Unknown RoyAI tool: ${toolName}`);

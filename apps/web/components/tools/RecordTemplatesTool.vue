@@ -326,7 +326,7 @@ async function saveTpl() {
     modalOpen.value = false;
     await load();
   } catch (err: any) {
-    message.error(err?.data?.message || 'Failed to save template');
+    message.error(err?.data?.message || t('pass2.saveFailed'));
   } finally {
     saving.value = false;
   }
@@ -352,16 +352,22 @@ async function createRecordFromTpl(tpl: RecordTemplateDto) {
   const bid = String(route.params.bid || '');
   if (!tid) return;
   try {
-    await api.request(`/api/v1/tables/${tid}/templates/${tpl.id}/apply`, {
+    const res: any = await api.request(`/api/v1/tables/${tid}/templates/${tpl.id}/apply`, {
       method: 'POST',
       body: {},
     });
     if (bid && baseStore.activeViewId) {
       await viewStore.fetchViewRecords(bid, tid, baseStore.activeViewId);
     }
-    message.success(t('templatesPro.appliedNewRecord', { title: tpl.title }));
+    if (Array.isArray(res?.skippedLockedFields) && res.skippedLockedFields.length > 0) {
+      message.warning(
+        t('pass2.templateSkippedLocked', { fields: res.skippedLockedFields.join(', ') }),
+      );
+    } else {
+      message.success(t('templatesPro.appliedNewRecord', { title: tpl.title }));
+    }
   } catch (err: any) {
-    message.error(err?.data?.message || 'Failed to apply template');
+    message.error(err?.data?.message || t('pass2.templateApplyFailed'));
   }
 }
 

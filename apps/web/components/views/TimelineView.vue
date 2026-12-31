@@ -1,11 +1,8 @@
 <template>
   <div class="h-full flex flex-col overflow-hidden select-none" :style="{ backgroundColor: 'var(--nc-bg-canvas)' }">
-    <!-- Timeline Pro Toolbar -->
-    <div
-      class="shrink-0 h-11 px-3 border-b flex items-center justify-between gap-2 text-xs"
-      :style="{ backgroundColor: 'var(--nc-bg-elevated)', borderColor: 'var(--nc-border-subtle)' }"
-    >
-      <div class="flex items-center gap-1.5 flex-wrap">
+    <!-- Unified Single 44px Airtable-Style Toolbar Controls (teleported into #nc-view-inline-controls-host) -->
+    <Teleport v-if="inlineHostReady" to="#nc-view-inline-controls-host">
+      <div class="flex items-center gap-1" data-testid="timeline-unified-controls">
         <!-- 1. Date Settings Popover -->
         <a-popover trigger="click" placement="bottomLeft">
           <template #content>
@@ -67,50 +64,15 @@
           </template>
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-[12px] font-medium cursor-pointer hover:bg-black/5"
-            :style="{
-              backgroundColor: 'var(--nc-bg-elevated)',
-              borderColor: 'var(--nc-border-default)',
-              color: 'var(--nc-text-primary)',
-            }"
+            class="nc-toolbar-btn nc-ghost-btn"
             data-testid="timeline-date-settings-btn"
           >
-            <Calendar class="w-3.5 h-3.5" />
+            <Calendar class="w-3.5 h-3.5 opacity-75" />
             <span>{{ $t('timelinePro.dateSettings') }}</span>
           </button>
         </a-popover>
 
-        <!-- 2. Group By (Swimlanes) Popover -->
-        <a-popover trigger="click" placement="bottomLeft">
-          <template #content>
-            <div class="w-60 space-y-2 text-xs p-0.5">
-              <div class="font-semibold text-[13px]">{{ $t('timelinePro.groupBySwimlanes') }}</div>
-              <a-select v-model:value="cfg.groupFieldId" size="small" class="w-full" allow-clear :placeholder="$t('timelinePro.noGrouping')">
-                <a-select-option value="">{{ $t('timelinePro.noGrouping') }}</a-select-option>
-                <a-select-option v-for="f in groupableFields" :key="f.id" :value="f.id">
-                  {{ f.title }}
-                </a-select-option>
-              </a-select>
-            </div>
-          </template>
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-[12px] font-medium cursor-pointer hover:bg-black/5"
-            :style="
-              cfg.groupFieldId
-                ? { backgroundColor: '#eef2ff', borderColor: '#6366f1', color: '#4338ca' }
-                : { backgroundColor: 'var(--nc-bg-elevated)', borderColor: 'var(--nc-border-default)', color: 'var(--nc-text-primary)' }
-            "
-            data-testid="timeline-group-btn"
-          >
-            <Layers class="w-3.5 h-3.5" />
-            <span>
-              {{ cfg.groupFieldId ? `${$t('timelinePro.groupedBy')}: ${groupFieldTitle}` : $t('timelinePro.groupBy') }}
-            </span>
-          </button>
-        </a-popover>
-
-        <!-- 3. Customize Labels Popover (with per-field B / I / U toggles) -->
+        <!-- 2. Customize Labels Popover -->
         <a-popover trigger="click" placement="bottomLeft">
           <template #content>
             <div class="w-80 space-y-2.5 text-xs p-0.5" data-testid="timeline-customize-labels-popover">
@@ -178,20 +140,15 @@
           </template>
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-[12px] font-medium cursor-pointer hover:bg-black/5"
-            :style="{
-              backgroundColor: 'var(--nc-bg-elevated)',
-              borderColor: 'var(--nc-border-default)',
-              color: 'var(--nc-text-primary)',
-            }"
+            class="nc-toolbar-btn nc-ghost-btn"
             data-testid="timeline-customize-labels-btn"
           >
-            <Tag class="w-3.5 h-3.5" />
+            <Tag class="w-3.5 h-3.5 opacity-75" />
             <span>{{ $t('timelinePro.customizeLabels') }}</span>
           </button>
         </a-popover>
 
-        <!-- 4. Appearance Popover -->
+        <!-- 3. Appearance Popover -->
         <a-popover trigger="click" placement="bottomLeft">
           <template #content>
             <div class="w-72 space-y-3 text-xs p-0.5" data-testid="timeline-appearance-popover">
@@ -231,20 +188,15 @@
           </template>
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-[12px] font-medium cursor-pointer hover:bg-black/5"
-            :style="{
-              backgroundColor: 'var(--nc-bg-elevated)',
-              borderColor: 'var(--nc-border-default)',
-              color: 'var(--nc-text-primary)',
-            }"
+            class="nc-toolbar-btn nc-ghost-btn"
             data-testid="timeline-appearance-btn"
           >
-            <SlidersHorizontal class="w-3.5 h-3.5" />
+            <SlidersHorizontal class="w-3.5 h-3.5 opacity-75" />
             <span>{{ $t('timelinePro.appearance') }}</span>
           </button>
         </a-popover>
 
-        <!-- 5. Summarize Popover -->
+        <!-- 4. Summarize Popover -->
         <a-popover trigger="click" placement="bottomLeft">
           <template #content>
             <div class="w-72 space-y-3 text-xs p-0.5" data-testid="timeline-summarize-popover">
@@ -283,27 +235,37 @@
           </template>
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-[12px] font-medium cursor-pointer hover:bg-black/5"
+            class="nc-toolbar-btn nc-ghost-btn"
             :style="
               cfg.summaryEnabled
-                ? { backgroundColor: '#ecfdf5', borderColor: '#10b981', color: '#047857' }
-                : { backgroundColor: 'var(--nc-bg-elevated)', borderColor: 'var(--nc-border-default)', color: 'var(--nc-text-primary)' }
+                ? { backgroundColor: '#ecfdf5', color: '#047857' }
+                : {}
             "
             data-testid="timeline-summarize-btn"
           >
-            <Sigma class="w-3.5 h-3.5" />
+            <Sigma class="w-3.5 h-3.5 opacity-75" />
             <span>{{ $t('timelinePro.summarize') }}</span>
           </button>
         </a-popover>
-      </div>
 
-      <!-- Right Controls: Today, Timescale, See tasks drawer -->
-      <div class="flex items-center gap-2">
-        <a-button size="small" @click="scrollToToday">{{ $t('ganttPro.today') }}</a-button>
+        <div class="w-[1px] h-4 mx-0.5 shrink-0" :style="{ backgroundColor: 'var(--nc-border-subtle)' }" />
+
+        <!-- 5. Today / Timescale / See Tasks -->
+        <button
+          type="button"
+          class="nc-toolbar-btn nc-ghost-btn"
+          data-testid="timeline-today-btn"
+          @click="scrollToToday"
+        >
+          <span>{{ $t('ganttPro.today') }}</span>
+        </button>
+
         <a-select
           v-model:value="scale"
           size="small"
-          style="width: 112px"
+          :bordered="false"
+          class="nc-inline-scale-select"
+          style="width: 96px"
           data-testid="timeline-timescale-select"
         >
           <a-select-option value="day">{{ $t('ganttPro.scaleDay') }}</a-select-option>
@@ -313,60 +275,77 @@
           <a-select-option value="quarter">{{ $t('ganttPro.scaleQuarter') }}</a-select-option>
           <a-select-option value="year">{{ $t('ganttPro.scaleYear') }}</a-select-option>
         </a-select>
+
         <button
           type="button"
-          class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-[12px] font-medium cursor-pointer transition-colors"
-          :style="
-            seeTasksOpen
-              ? { backgroundColor: '#e8f1fd', borderColor: '#166ee1', color: '#166ee1' }
-              : { backgroundColor: 'var(--nc-bg-elevated)', borderColor: 'var(--nc-border-default)', color: 'var(--nc-text-primary)' }
-          "
+          class="nc-toolbar-btn nc-ghost-btn"
+          :style="seeTasksOpen ? { backgroundColor: '#e8f1fd', color: '#166ee1' } : {}"
           data-testid="timeline-see-tasks-btn"
           @click="seeTasksOpen = !seeTasksOpen"
         >
-          <PanelRight class="w-3.5 h-3.5" />
-          <span>{{ $t('timelinePro.seeTasks') }}</span>
+          <PanelRight class="w-3.5 h-3.5 opacity-75" />
+          <span class="hidden xl:inline">{{ $t('timelinePro.seeTasks') }}</span>
           <span
             v-if="unscheduledRecords.length > 0"
-            class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold"
+            class="px-1.5 rounded-full text-[10px] font-semibold"
             style="background: rgba(22, 110, 225, 0.14); color: #166ee1"
           >
             {{ unscheduledRecords.length }}
           </span>
         </button>
       </div>
-    </div>
+    </Teleport>
 
-    <!-- Main Body: Scrollable Timeline + Optional Right See Tasks Drawer -->
+    <!-- Main Body: Scrollable 2-Column Airtable Timeline + Optional Right See Tasks Drawer -->
     <div class="flex-1 min-h-0 flex overflow-hidden relative">
       <div class="flex-1 min-w-0 flex flex-col overflow-hidden">
-        <!-- Main Scrollable Swimlanes Area -->
-        <div ref="scrollArea" class="flex-1 overflow-auto relative">
-          <div class="min-w-full" :style="{ width: `${220 + totalWidthPx}px` }">
-            <!-- Sticky 2-Tier Date Header (56px) -->
+        <div
+          ref="scrollArea"
+          class="flex-1 overflow-auto relative"
+          @scroll="onAreaScroll"
+        >
+          <div class="min-w-full relative" :style="{ width: `${LEFT_COL_W + totalWidthPx}px` }">
+            <!-- Sticky 2-Tier Date Header (56px, z-30; top-left corner z-40 opaque) -->
             <div
-              class="sticky top-0 z-20 flex h-[56px] border-b"
-              :style="{ backgroundColor: 'var(--nc-bg-muted)', borderColor: 'var(--nc-border-subtle)' }"
+              class="sticky top-0 z-30 flex h-[56px] border-b"
+              :style="{ backgroundColor: 'var(--nc-bg-elevated)', borderColor: 'var(--nc-border-subtle)' }"
+              data-testid="timeline-date-header"
             >
               <div
-                class="sticky left-0 z-30 w-[220px] shrink-0 px-3 border-r flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide"
+                class="sticky left-0 z-40 shrink-0 px-3.5 border-r flex items-center justify-between gap-2"
                 :style="{
-                  backgroundColor: 'var(--nc-bg-muted)',
+                  width: `${LEFT_COL_W}px`,
+                  backgroundColor: 'var(--nc-bg-elevated)',
                   borderColor: 'var(--nc-border-subtle)',
-                  color: 'var(--nc-text-secondary)',
                 }"
+                data-testid="timeline-top-left-header"
               >
-                <span class="truncate">{{ groupFieldTitle || $t('timelinePro.allTasks') }}</span>
-                <span>{{ parsedItems.length }}</span>
+                <div class="min-w-0 leading-tight">
+                  <div class="text-[10.5px] font-medium opacity-60 truncate" :style="{ color: 'var(--nc-text-secondary)' }">
+                    {{ effectiveGroupFieldTitle ? $t('timelinePro.groupedByLabel') : $t('timelinePro.allTasks') }}
+                  </div>
+                  <div class="text-[12.5px] font-semibold truncate" :style="{ color: 'var(--nc-text-primary)' }">
+                    {{ effectiveGroupFieldTitle || $t('timelinePro.allTasks') }}
+                  </div>
+                </div>
+                <span
+                  class="text-[11px] font-medium px-1.5 py-0.5 rounded-full shrink-0 tabular-nums"
+                  :style="{ backgroundColor: 'var(--nc-bg-muted)', color: 'var(--nc-text-secondary)' }"
+                >
+                  {{ parsedItems.length }}
+                </span>
               </div>
 
-              <div class="flex flex-col" :style="{ width: `${totalWidthPx}px` }">
-                <!-- Top Tier: Months -->
+              <div
+                class="flex flex-col shrink-0"
+                :style="{ width: `${totalWidthPx}px`, backgroundColor: 'var(--nc-bg-elevated)' }"
+              >
+                <!-- Top Tier: Months (26px) -->
                 <div class="flex h-[26px] border-b" :style="{ borderColor: 'var(--nc-border-subtle)' }">
                   <div
                     v-for="mg in monthGroups"
                     :key="mg.key"
-                    class="shrink-0 h-full border-r flex items-center px-2.5 text-[11px] font-semibold truncate"
+                    class="shrink-0 h-full border-r flex items-center px-2.5 text-[11.5px] font-semibold truncate"
                     :style="{
                       width: `${mg.colCount * colWidthPx}px`,
                       borderColor: 'var(--nc-border-subtle)',
@@ -376,17 +355,17 @@
                     {{ mg.label }}
                   </div>
                 </div>
-                <!-- Bottom Tier: Days / Weeks -->
+                <!-- Bottom Tier: Days / Weeks (30px) -->
                 <div class="flex h-[30px]">
                   <template v-if="scale === 'quarter' || scale === 'year'">
                     <div
                       v-for="wg in weekGroups"
                       :key="wg.key"
-                      class="shrink-0 h-full border-r flex items-center justify-center text-[10px] font-medium"
+                      class="shrink-0 h-full border-r flex items-center justify-center text-[10.5px] font-medium"
                       :style="{
                         width: `${wg.colCount * colWidthPx}px`,
                         borderColor: 'var(--nc-border-subtle)',
-                        backgroundColor: wg.containsToday ? 'rgba(22, 110, 225, 0.12)' : 'transparent',
+                        backgroundColor: wg.containsToday ? 'rgba(22, 110, 225, 0.10)' : 'transparent',
                         color: wg.containsToday ? '#166ee1' : 'var(--nc-text-secondary)',
                       }"
                     >
@@ -397,33 +376,34 @@
                     <div
                       v-for="d in visibleDays"
                       :key="d.iso"
-                      class="shrink-0 h-full border-r flex items-center justify-center text-[10px]"
+                      class="shrink-0 h-full border-r flex flex-col items-center justify-center text-[10px] leading-tight"
                       :style="{
                         width: `${colWidthPx}px`,
                         borderColor: 'var(--nc-border-subtle)',
                         backgroundColor: d.isToday
-                          ? 'rgba(22, 110, 225, 0.14)'
+                          ? 'rgba(22, 110, 225, 0.12)'
                           : d.isWeekend
-                            ? 'rgba(148, 163, 184, 0.12)'
+                            ? 'rgba(148, 163, 184, 0.08)'
                             : 'transparent',
                         color: d.isToday ? '#166ee1' : 'var(--nc-text-secondary)',
                         fontWeight: d.isToday ? 700 : 500,
                       }"
                     >
-                      {{ d.dayLabel }}
+                      <span v-if="colWidthPx >= 22" class="text-[9px] opacity-65">{{ d.wdShort }}</span>
+                      <span>{{ d.dayLabel }}</span>
                     </div>
                   </template>
                 </div>
               </div>
             </div>
 
-            <!-- Swimlanes Body -->
+            <!-- Swimlanes Body (1-to-1 Aligned Left Rail + Full-Width #F5F6F8 Group Bands) -->
             <div class="relative">
-              <!-- Today Line -->
+              <!-- Vertical Today Line across Right Canvas -->
               <div
                 v-if="todayOffsetPx >= 0"
-                class="absolute top-0 bottom-0 w-[2px] pointer-events-none z-10"
-                :style="{ left: `${220 + todayOffsetPx}px`, backgroundColor: '#166ee1' }"
+                class="absolute top-0 bottom-0 w-[1.5px] pointer-events-none z-[15]"
+                :style="{ left: `${LEFT_COL_W + todayOffsetPx}px`, backgroundColor: '#166ee1' }"
               />
 
               <!-- Empty State -->
@@ -435,109 +415,168 @@
                 {{ $t('timelinePro.emptyHint') }}
               </div>
 
-              <!-- Swimlane Rows -->
-              <div
-                v-for="lane in swimlanes"
-                :key="lane.key"
-                class="flex border-b"
-                :style="{ borderColor: 'var(--nc-border-subtle)' }"
-                :data-testid="`timeline-swimlane-${lane.key}`"
-              >
-                <!-- Sticky Left Swimlane Header -->
+              <!-- Grouped Swimlane Sections -->
+              <template v-for="lane in swimlanes" :key="lane.key">
+                <!-- Full-Width Light Gray Group Separator Band (#F5F6F8) -->
                 <div
-                  class="sticky left-0 z-10 w-[220px] shrink-0 px-3 py-2.5 border-r flex flex-col justify-between gap-2"
+                  class="nc-tl-group-band flex h-[34px] border-t border-b"
                   :style="{
-                    backgroundColor: 'var(--nc-bg-elevated)',
-                    borderColor: 'var(--nc-border-subtle)',
+                    backgroundColor: groupBandBg,
+                    borderColor: groupBandBorder,
                   }"
+                  :data-testid="`timeline-swimlane-${lane.key}`"
                 >
-                  <div class="space-y-1.5">
+                  <!-- Sticky Left Group Header Cell -->
+                  <div
+                    class="sticky left-0 z-20 shrink-0 px-3 border-r flex items-center gap-1.5"
+                    :style="{
+                      width: `${LEFT_COL_W}px`,
+                      backgroundColor: groupBandBg,
+                      borderColor: 'var(--nc-border-subtle)',
+                    }"
+                  >
                     <button
                       type="button"
-                      class="w-full flex items-center gap-1.5 text-left cursor-pointer group"
+                      class="w-full flex items-center gap-1.5 text-left cursor-pointer border-0 bg-transparent p-0"
                       @click="toggleLaneCollapse(lane.key)"
                     >
                       <ChevronRight
                         v-if="collapsedLanes.has(lane.key)"
-                        class="w-3.5 h-3.5 shrink-0 opacity-70"
+                        class="w-3.5 h-3.5 shrink-0 opacity-65"
                       />
-                      <ChevronDown v-else class="w-3.5 h-3.5 shrink-0 opacity-70" />
+                      <ChevronDown v-else class="w-3.5 h-3.5 shrink-0 opacity-65" />
                       <span
-                        class="text-[12px] font-semibold truncate px-1.5 py-0.5 rounded"
+                        class="text-[12px] font-medium truncate px-2 py-0.5 rounded-full"
                         :style="lane.pillStyle"
                       >
                         {{ lane.label }}
                       </span>
-                      <span class="text-[11px] ml-auto shrink-0" :style="{ color: 'var(--nc-text-muted)' }">
+                      <span
+                        class="text-[11px] ml-auto shrink-0 tabular-nums"
+                        :style="{ color: 'var(--nc-text-muted)' }"
+                      >
                         {{ lane.items.length }}
                       </span>
+                      <span
+                        v-if="cfg.summaryEnabled"
+                        class="text-[10.5px] font-semibold shrink-0 tabular-nums pl-1"
+                        style="color: #047857"
+                      >
+                        · {{ formatSummaryNumber(laneSummaryValue(lane.items)) }}
+                      </span>
                     </button>
+                  </div>
 
-                    <!-- Per-swimlane summary total when Summarize is ON -->
+                  <!-- Right Half of Full-Width Group Band -->
+                  <div class="relative shrink-0" :style="{ width: `${totalWidthPx}px`, backgroundColor: groupBandBg }">
                     <div
-                      v-if="cfg.summaryEnabled"
-                      class="text-[11px] pl-5 font-medium"
-                      :style="{ color: '#047857' }"
+                      v-if="collapsedLanes.has(lane.key)"
+                      class="h-full flex items-center px-3 text-[11px]"
+                      :style="{ color: 'var(--nc-text-muted)' }"
                     >
-                      {{ summaryLabelPrefix }}: {{ formatSummaryNumber(laneSummaryValue(lane.items)) }}
+                      {{ lane.items.length }} {{ $t('timelinePro.recordsHidden') }}
                     </div>
                   </div>
-
-                  <!-- Inline + Add Record inside Swimlane -->
-                  <button
-                    v-if="!collapsedLanes.has(lane.key)"
-                    type="button"
-                    class="inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-1 rounded hover:bg-black/5 w-fit cursor-pointer"
-                    :style="{ color: 'var(--nc-text-secondary)' }"
-                    @click="$emit('createRecord')"
-                  >
-                    <Plus class="w-3 h-3" />
-                    <span>{{ $t('timelinePro.addRecord') }}</span>
-                  </button>
                 </div>
 
-                <!-- Swimlane Timeline Canvas -->
-                <div
-                  class="relative transition-all"
-                  :style="{
-                    width: `${totalWidthPx}px`,
-                    height: `${collapsedLanes.has(lane.key) ? 44 : laneHeightPx(lane.items)}px`,
-                  }"
-                >
-                  <!-- Background Vertical Gridlines -->
-                  <div class="absolute inset-0 flex pointer-events-none">
-                    <div
-                      v-for="d in visibleDays"
-                      :key="`bg-${lane.key}-${d.iso}`"
-                      class="shrink-0 h-full border-r"
-                      :style="{
-                        width: `${colWidthPx}px`,
-                        borderColor: 'rgba(148, 163, 184, 0.12)',
-                        backgroundColor: d.isWeekend ? 'rgba(148, 163, 184, 0.07)' : 'transparent',
-                      }"
-                    />
-                  </div>
-
-                  <!-- Collapsed Lane Summary Pill -->
+                <!-- 1-to-1 Aligned Task Rows inside Expanded Group -->
+                <template v-if="!collapsedLanes.has(lane.key)">
                   <div
-                    v-if="collapsedLanes.has(lane.key)"
-                    class="h-full flex items-center px-3 text-[11px]"
-                    :style="{ color: 'var(--nc-text-muted)' }"
+                    v-for="(item, idx) in lane.items"
+                    :key="`${lane.key}-${item.record.id}`"
+                    class="nc-tl-row flex border-b"
+                    :style="{
+                      height: `${cardRowPitchPx}px`,
+                      borderColor: 'var(--nc-grid-line)',
+                    }"
+                    :data-testid="`timeline-row-${item.record.id}`"
                   >
-                    {{ lane.items.length }} {{ $t('timelinePro.recordsHidden') }}
-                  </div>
+                    <!-- Left Sticky 1-to-1 Record Title Cell -->
+                    <div
+                      class="sticky left-0 z-20 shrink-0 pl-7 pr-3 border-r flex items-center justify-between gap-2 cursor-pointer hover:bg-black/[0.03] transition-colors"
+                      :style="{
+                        width: `${LEFT_COL_W}px`,
+                        backgroundColor: 'var(--nc-bg-elevated)',
+                        borderColor: 'var(--nc-border-subtle)',
+                      }"
+                      @click="$emit('expandRecord', item.record)"
+                      @contextmenu.prevent="openCardContextMenu($event, item)"
+                    >
+                      <div class="flex items-center gap-1.5 min-w-0">
+                        <span
+                          v-if="item.isMilestone"
+                          class="inline-block w-2 h-2 rotate-45 shrink-0"
+                          :style="{ backgroundColor: cardColorsFor(item, idx).accent }"
+                        />
+                        <span
+                          class="text-[12.5px] truncate"
+                          :style="{ color: 'var(--nc-text-primary)' }"
+                        >
+                          {{ displayTitle(item.record) }}
+                        </span>
+                      </div>
+                    </div>
 
-                  <!-- Expanded Lane Cards & Milestones -->
-                  <template v-else>
-                    <template v-for="(item, idx) in lane.items" :key="`${lane.key}-${item.record.id}`">
+                    <!-- Right Canvas Row (aligned 1-to-1 with Left Title Cell) -->
+                    <div
+                      class="relative shrink-0"
+                      :style="{ width: `${totalWidthPx}px`, height: `${cardRowPitchPx}px` }"
+                    >
+                      <!-- Vertical Gridlines -->
+                      <div class="absolute inset-0 flex pointer-events-none">
+                        <div
+                          v-for="d in visibleDays"
+                          :key="`bg-${lane.key}-${item.record.id}-${d.iso}`"
+                          class="shrink-0 h-full border-r"
+                          :style="{
+                            width: `${colWidthPx}px`,
+                            borderColor: 'rgba(148, 163, 184, 0.12)',
+                            backgroundColor: d.isWeekend ? 'rgba(148, 163, 184, 0.05)' : 'transparent',
+                          }"
+                        />
+                      </div>
+
+                      <!-- Off-screen Left Indicator Chip (<) -->
+                      <button
+                        v-if="offScreenDirection(item) === 'left'"
+                        type="button"
+                        class="sticky z-[18] top-1/2 -translate-y-1/2 inline-flex items-center gap-1 h-[22px] px-1.5 rounded border text-[11px] font-medium cursor-pointer shadow-xs"
+                        :style="{
+                          left: `${LEFT_COL_W + 6}px`,
+                          marginTop: `${Math.round((cardRowPitchPx - 22) / 2)}px`,
+                          backgroundColor: 'var(--nc-bg-elevated)',
+                          borderColor: 'var(--nc-border-default)',
+                          color: 'var(--nc-text-secondary)',
+                        }"
+                        :title="$t('timelinePro.scrollToBar')"
+                        @click.stop="scrollToItem(item)"
+                      >
+                        <ChevronLeft class="w-3 h-3" />
+                      </button>
+
+                      <!-- Off-screen Right Indicator Chip (>) -->
+                      <button
+                        v-if="offScreenDirection(item) === 'right'"
+                        type="button"
+                        class="sticky z-[18] float-right mr-2 inline-flex items-center gap-1 h-[22px] px-1.5 rounded border text-[11px] font-medium cursor-pointer shadow-xs"
+                        :style="{
+                          right: '8px',
+                          marginTop: `${Math.round((cardRowPitchPx - 22) / 2)}px`,
+                          backgroundColor: 'var(--nc-bg-elevated)',
+                          borderColor: 'var(--nc-border-default)',
+                          color: 'var(--nc-text-secondary)',
+                        }"
+                        :title="$t('timelinePro.scrollToBar')"
+                        @click.stop="scrollToItem(item)"
+                      >
+                        <ChevronRight class="w-3 h-3" />
+                      </button>
+
                       <!-- Milestone Diamond -->
                       <div
                         v-if="item.isMilestone"
-                        class="absolute flex items-center cursor-pointer z-20 group"
-                        :style="{
-                          left: `${barMetrics(item).left}px`,
-                          top: `${10 + idx * cardRowPitchPx + (cardHeightPx - 18) / 2}px`,
-                        }"
+                        class="absolute top-1/2 -translate-y-1/2 flex items-center cursor-pointer z-10 group"
+                        :style="{ left: `${barMetrics(item).left}px` }"
                         @pointerdown.stop="startDrag($event, item, 'move')"
                         @click.stop="onBarClick(item.record)"
                         @contextmenu.prevent.stop="openCardContextMenu($event, item)"
@@ -546,9 +585,9 @@
                         @mouseleave="hoveredItem = null"
                       >
                         <div
-                          class="w-[18px] h-[18px] rotate-45 rounded-[2px] border shadow-sm"
+                          class="w-[16px] h-[16px] rotate-45 rounded-[2px] border shadow-xs"
                           :style="{
-                            backgroundColor: cardColorsFor(item, idx).accent,
+                            backgroundColor: cardColorsFor(item, idx).bg,
                             borderColor: cardColorsFor(item, idx).accent,
                           }"
                         />
@@ -560,11 +599,11 @@
                         </span>
                       </div>
 
-                      <!-- Standard Timeline Card -->
+                      <!-- Standard Rounded Pastel Timeline Bar -->
                       <div
                         v-else
-                        class="nc-timeline-bar absolute rounded-[6px] px-2 flex cursor-grab active:cursor-grabbing z-20 group transition-shadow"
-                        :class="cfg.stackLabels ? 'flex-col justify-center py-1' : 'items-center gap-1.5'"
+                        class="nc-timeline-bar absolute top-1/2 -translate-y-1/2 rounded-[6px] px-2.5 flex cursor-grab active:cursor-grabbing z-10 group transition-shadow"
+                        :class="cfg.stackLabels ? 'flex-col justify-center py-0.5' : 'items-center gap-1.5'"
                         :style="cardStyle(item, idx)"
                         :data-testid="`timeline-card-${item.record.id}`"
                         @pointerdown.stop="startDrag($event, item, 'move')"
@@ -577,7 +616,7 @@
                         <!-- Left Resize Handle -->
                         <div
                           class="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize rounded-l-[6px] opacity-0 group-hover:opacity-100 transition-opacity"
-                          style="background: rgba(0, 0, 0, 0.18)"
+                          style="background: rgba(0, 0, 0, 0.12)"
                           @pointerdown.stop="startDrag($event, item, 'resize-left')"
                         />
 
@@ -596,20 +635,67 @@
                         <!-- Right Resize Handle -->
                         <div
                           class="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize rounded-r-[6px] opacity-0 group-hover:opacity-100 transition-opacity"
-                          style="background: rgba(0, 0, 0, 0.18)"
+                          style="background: rgba(0, 0, 0, 0.12)"
                           @pointerdown.stop="startDrag($event, item, 'resize-right')"
                         />
                       </div>
-                    </template>
-                  </template>
-                </div>
-              </div>
+                    </div>
+                  </div>
+
+                  <!-- Inline Group Footer: + Thêm công việc | ⚑ Cột mốc -->
+                  <div
+                    class="flex h-[32px] border-b"
+                    :style="{ borderColor: 'var(--nc-grid-line)' }"
+                  >
+                    <div
+                      class="sticky left-0 z-20 shrink-0 pl-7 pr-3 border-r flex items-center gap-3"
+                      :style="{
+                        width: `${LEFT_COL_W}px`,
+                        backgroundColor: 'var(--nc-bg-elevated)',
+                        borderColor: 'var(--nc-border-subtle)',
+                      }"
+                    >
+                      <button
+                        type="button"
+                        class="inline-flex items-center gap-1 text-[11.5px] font-medium px-1.5 py-0.5 rounded border-0 bg-transparent hover:bg-black/5 cursor-pointer"
+                        :style="{ color: 'var(--nc-text-muted)' }"
+                        @click="emitCreateInLane(lane.key, false)"
+                      >
+                        <Plus class="w-3 h-3" />
+                        <span>{{ $t('timelinePro.addTask') }}</span>
+                      </button>
+                      <button
+                        type="button"
+                        class="inline-flex items-center gap-1 text-[11.5px] font-medium px-1.5 py-0.5 rounded border-0 bg-transparent hover:bg-black/5 cursor-pointer"
+                        :style="{ color: 'var(--nc-text-muted)' }"
+                        @click="emitCreateInLane(lane.key, true)"
+                      >
+                        <Flag class="w-3 h-3" />
+                        <span>{{ $t('timelinePro.addMilestone') }}</span>
+                      </button>
+                    </div>
+                    <div class="relative shrink-0" :style="{ width: `${totalWidthPx}px` }">
+                      <div class="absolute inset-0 flex pointer-events-none">
+                        <div
+                          v-for="d in visibleDays"
+                          :key="`ft-${lane.key}-${d.iso}`"
+                          class="shrink-0 h-full border-r"
+                          :style="{
+                            width: `${colWidthPx}px`,
+                            borderColor: 'rgba(148, 163, 184, 0.08)',
+                          }"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </template>
+              </template>
             </div>
 
-            <!-- Bottom Sticky Summarize Bar (matching step10/03_timeline_view/06b_summary_bars_populated.png) -->
+            <!-- Bottom Sticky Summarize Bar (z-30, left corner z-40 opaque, deduplicated grand total) -->
             <div
               v-if="cfg.summaryEnabled"
-              class="sticky bottom-0 z-20 flex h-[38px] border-t shadow-sm"
+              class="sticky bottom-0 z-30 flex h-[38px] border-t"
               :style="{
                 backgroundColor: 'var(--nc-bg-muted)',
                 borderColor: 'var(--nc-border-default)',
@@ -617,26 +703,28 @@
               data-testid="timeline-summary-bar"
             >
               <div
-                class="sticky left-0 z-30 w-[220px] shrink-0 px-3 border-r flex items-center justify-between text-[11px] font-semibold"
+                class="sticky left-0 z-40 shrink-0 px-3.5 border-r flex items-center justify-between gap-2 text-[11.5px] font-semibold"
                 :style="{
-                  backgroundColor: 'var(--nc-bg-muted)',
+                  width: `${LEFT_COL_W}px`,
+                  backgroundColor: 'var(--nc-bg-elevated)',
                   borderColor: 'var(--nc-border-subtle)',
                   color: 'var(--nc-text-primary)',
                 }"
+                data-testid="timeline-summary-total"
               >
                 <span class="truncate">{{ summaryLabelPrefix }}</span>
-                <span class="text-[#047857]">{{ formatSummaryNumber(overallSummaryValue) }}</span>
+                <span class="text-[#047857] shrink-0 tabular-nums">{{ formatSummaryNumber(overallSummaryValue) }}</span>
               </div>
 
-              <div class="flex" :style="{ width: `${totalWidthPx}px` }">
+              <div class="flex shrink-0" :style="{ width: `${totalWidthPx}px`, backgroundColor: 'var(--nc-bg-muted)' }">
                 <div
                   v-for="bucket in summaryBuckets"
                   :key="bucket.key"
-                  class="shrink-0 h-full border-r flex items-center justify-center px-1 text-[11px] font-semibold truncate"
+                  class="shrink-0 h-full border-r flex items-center justify-center px-1 text-[11px] font-medium truncate tabular-nums"
                   :style="{
                     width: `${bucket.colCount * colWidthPx}px`,
                     borderColor: 'var(--nc-border-subtle)',
-                    backgroundColor: bucket.value > 0 ? 'rgba(16, 185, 129, 0.10)' : 'transparent',
+                    backgroundColor: bucket.value > 0 ? 'rgba(16, 185, 129, 0.08)' : 'transparent',
                     color: bucket.value > 0 ? '#047857' : 'var(--nc-text-muted)',
                   }"
                   :title="`${bucket.label}: ${formatSummaryNumber(bucket.value)}`"
@@ -649,7 +737,7 @@
         </div>
       </div>
 
-      <!-- Right-Hand See Tasks Drawer (All / Unscheduled + Search + Quick Schedule) -->
+      <!-- Right-Hand See Tasks Drawer -->
       <div
         v-if="seeTasksOpen"
         class="w-[320px] shrink-0 border-l flex flex-col overflow-hidden z-30 shadow-lg"
@@ -668,7 +756,7 @@
           </span>
           <button
             type="button"
-            class="w-6 h-6 rounded flex items-center justify-center hover:bg-black/5 cursor-pointer"
+            class="w-6 h-6 rounded flex items-center justify-center hover:bg-black/5 cursor-pointer border-0 bg-transparent"
             @click="seeTasksOpen = false"
           >
             <X class="w-4 h-4" />
@@ -747,7 +835,7 @@
                 <span>{{ $t('timelinePro.noDates') }}</span>
                 <button
                   type="button"
-                  class="text-[11px] font-medium hover:underline cursor-pointer"
+                  class="text-[11px] font-medium hover:underline cursor-pointer border-0 bg-transparent"
                   style="color: #166ee1"
                   @click.stop="quickScheduleToday(rec)"
                 >
@@ -789,14 +877,16 @@
       />
     </div>
 
-    <!-- First-Time Setup Modal (Chọn trường ngày) -->
+    <!-- First-Time Setup Modal (NEVER flashes on mount; opens ONLY after viewMeta + fields hydrate and no date field configured) -->
     <a-modal
+      v-if="setupModalOpen"
       v-model:open="setupModalOpen"
       :title="$t('timelinePro.setupModalTitle')"
       :ok-text="$t('timelinePro.setupDone')"
       :cancel-text="$t('common.cancel')"
       centered
       @ok="finishSetupModal"
+      @cancel="dismissSetupModal"
     >
       <div class="space-y-3 py-2 text-xs">
         <p class="m-0" :style="{ color: 'var(--nc-text-secondary)' }">
@@ -849,9 +939,10 @@ import {
 import {
   Calendar,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Expand,
-  Layers,
+  Flag,
   PanelRight,
   Plus,
   Sigma,
@@ -869,6 +960,8 @@ interface LabelStyleCfg {
   underline?: boolean;
 }
 
+const LEFT_COL_W = 248;
+
 const props = defineProps<{
   viewId: string;
   tableId?: string;
@@ -881,22 +974,31 @@ const props = defineProps<{
 const emit = defineEmits<{
   reschedule: [rowId: string | number, startField: string, startVal: string, endField: string, endVal: string];
   expandRecord: [record: RecordDto];
-  createRecord: [];
+  createRecord: [defaults?: Record<string, any>];
   deleteRecord: [rowId: string | number];
   saveMeta: [metaPatch: Record<string, any>];
 }>();
 
 const api = useApi();
+const uiStore = useUiStore();
+const viewStore = useViewStore();
 const { locale, t } = useI18n();
 const isVi = computed(() => String(locale.value || '').startsWith('vi'));
 
+const groupBandBg = 'var(--nc-tl-band-bg, #F5F6F8)';
+const groupBandBorder = 'var(--nc-tl-band-border, #E2E5EA)';
+
+const inlineHostReady = ref(false);
 const scrollArea = ref<HTMLElement | null>(null);
+const scrollLeftPx = ref(0);
+const viewportWidthPx = ref(1200);
 const scale = ref<ProTimelineScale>('month');
 const seeTasksOpen = ref(false);
 const drawerTab = ref<'all' | 'unscheduled'>('all');
 const drawerSearch = ref('');
 const collapsedLanes = ref<Set<string>>(new Set());
 const setupModalOpen = ref(false);
+const checkedSetupViewId = ref<string | null>(null);
 const dependencies = ref<TaskDependencyDto[]>([]);
 
 const dateFields = computed(() =>
@@ -917,6 +1019,7 @@ const primaryField = computed(() => props.fields.find((f) => f.is_display_value)
 
 const cfg = reactive({
   configured: false,
+  setupCompleted: false,
   startDateFieldId: '',
   endDateFieldId: '',
   groupFieldId: '',
@@ -936,45 +1039,91 @@ const cfg = reactive({
 let hydrating = false;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
-watch(
-  () => props.viewMeta,
-  (meta) => {
-    hydrating = true;
-    const tl = meta?.timeline;
-    if (tl && typeof tl === 'object') {
-      if (tl.configured) cfg.configured = true;
-      if (tl.startDateFieldId) cfg.startDateFieldId = tl.startDateFieldId;
-      if (tl.endDateFieldId) cfg.endDateFieldId = tl.endDateFieldId;
-      if (tl.groupFieldId !== undefined) cfg.groupFieldId = tl.groupFieldId || '';
-      else if (tl.resourceFieldId) cfg.groupFieldId = tl.resourceFieldId;
-      if (tl.scale && ['day', 'week', '2weeks', 'month', 'quarter', 'year'].includes(tl.scale)) {
-        scale.value = tl.scale;
-      }
-      if (typeof tl.workdaysOnly === 'boolean') cfg.workdaysOnly = tl.workdaysOnly;
-      if (tl.initialPosition === 'today' || tl.initialPosition === 'earliest') {
-        cfg.initialPosition = tl.initialPosition;
-      }
-      if (tl.recordHeight === 'short' || tl.recordHeight === 'medium' || tl.recordHeight === 'tall') {
-        cfg.recordHeight = tl.recordHeight;
-      }
-      if (typeof tl.stackLabels === 'boolean') cfg.stackLabels = tl.stackLabels;
-      if (typeof tl.wrapLabels === 'boolean') cfg.wrapLabels = tl.wrapLabels;
-      if (typeof tl.highlightCriticalPath === 'boolean') cfg.highlightCriticalPath = tl.highlightCriticalPath;
-      if (Array.isArray(tl.labelFieldIds)) cfg.labelFieldIds = [...tl.labelFieldIds];
-      if (tl.labelStyles && typeof tl.labelStyles === 'object') {
-        cfg.labelStyles = JSON.parse(JSON.stringify(tl.labelStyles));
-      }
-      if (typeof tl.summaryEnabled === 'boolean') cfg.summaryEnabled = tl.summaryEnabled;
-      if (tl.summaryFn === 'count' || tl.summaryFn === 'sum' || tl.summaryFn === 'avg') {
-        cfg.summaryFn = tl.summaryFn;
-      }
-      if (tl.summaryFieldId) cfg.summaryFieldId = tl.summaryFieldId;
+function hydrateFromMeta(meta: Record<string, any> | null | undefined) {
+  hydrating = true;
+  const tl = meta?.timeline;
+  const topStart = meta?.startDateFieldId || meta?.start_field_id;
+  const topEnd = meta?.endDateFieldId || meta?.end_field_id;
+  const topGroup = meta?.groupByFieldId || meta?.groupFieldId;
+  if (tl && typeof tl === 'object') {
+    if (tl.configured || tl.setupCompleted) {
+      cfg.configured = true;
+      cfg.setupCompleted = true;
     }
-    nextTick(() => {
-      hydrating = false;
-    });
+    if (tl.startDateFieldId) cfg.startDateFieldId = tl.startDateFieldId;
+    if (tl.endDateFieldId) cfg.endDateFieldId = tl.endDateFieldId;
+    if (tl.groupFieldId !== undefined) cfg.groupFieldId = tl.groupFieldId || '';
+    else if (tl.resourceFieldId) cfg.groupFieldId = tl.resourceFieldId;
+    if (tl.scale && ['day', 'week', '2weeks', 'month', 'quarter', 'year'].includes(tl.scale)) {
+      scale.value = tl.scale;
+    }
+    if (typeof tl.workdaysOnly === 'boolean') cfg.workdaysOnly = tl.workdaysOnly;
+    if (tl.initialPosition === 'today' || tl.initialPosition === 'earliest') {
+      cfg.initialPosition = tl.initialPosition;
+    }
+    if (tl.recordHeight === 'short' || tl.recordHeight === 'medium' || tl.recordHeight === 'tall') {
+      cfg.recordHeight = tl.recordHeight;
+    }
+    if (typeof tl.stackLabels === 'boolean') cfg.stackLabels = tl.stackLabels;
+    if (typeof tl.wrapLabels === 'boolean') cfg.wrapLabels = tl.wrapLabels;
+    if (typeof tl.highlightCriticalPath === 'boolean') cfg.highlightCriticalPath = tl.highlightCriticalPath;
+    if (Array.isArray(tl.labelFieldIds)) cfg.labelFieldIds = [...tl.labelFieldIds];
+    if (tl.labelStyles && typeof tl.labelStyles === 'object') {
+      cfg.labelStyles = JSON.parse(JSON.stringify(tl.labelStyles));
+    }
+    if (typeof tl.summaryEnabled === 'boolean') cfg.summaryEnabled = tl.summaryEnabled;
+    if (tl.summaryFn === 'count' || tl.summaryFn === 'sum' || tl.summaryFn === 'avg') {
+      cfg.summaryFn = tl.summaryFn;
+    }
+    if (tl.summaryFieldId) cfg.summaryFieldId = tl.summaryFieldId;
+  }
+  if (!cfg.startDateFieldId && topStart) cfg.startDateFieldId = String(topStart);
+  if (!cfg.endDateFieldId && topEnd) cfg.endDateFieldId = String(topEnd);
+  if (!cfg.groupFieldId && topGroup) cfg.groupFieldId = String(topGroup);
+  if (cfg.setupCompleted || cfg.configured || tl?.startDateFieldId || topStart) {
+    cfg.configured = true;
+    cfg.setupCompleted = true;
+    setupModalOpen.value = false;
+  }
+  nextTick(() => {
+    hydrating = false;
+  });
+}
+
+watch(() => props.viewMeta, (meta) => hydrateFromMeta(meta), { immediate: true, deep: true });
+
+// Strictly guard setup modal against flashing during view switches / hydration
+watch(
+  () => props.viewId,
+  () => {
+    setupModalOpen.value = false;
+    checkedSetupViewId.value = null;
   },
-  { immediate: true, deep: true },
+);
+
+watch(
+  [() => props.viewId, () => viewStore.activeView?.id, () => viewStore.loading, () => props.fields.length],
+  ([vid, activeVid, loading, fieldCount]) => {
+    if (!vid || activeVid !== vid || loading || fieldCount === 0) return;
+    if (checkedSetupViewId.value === vid) return;
+    checkedSetupViewId.value = vid;
+    const meta = (viewStore.activeView?.meta_json as Record<string, any> | undefined) || props.viewMeta;
+    hydrateFromMeta(meta);
+    const tl = meta?.timeline;
+    const alreadyConfigured = Boolean(
+      tl?.setupCompleted ||
+        tl?.configured ||
+        tl?.startDateFieldId ||
+        meta?.startDateFieldId ||
+        meta?.start_field_id,
+    );
+    if (!alreadyConfigured && !cfg.startDateFieldId && dateFields.value.length > 0) {
+      setupModalOpen.value = true;
+    } else {
+      setupModalOpen.value = false;
+    }
+  },
+  { immediate: true },
 );
 
 watch(
@@ -982,9 +1131,9 @@ watch(
   () => {
     if (!cfg.startDateFieldId && dateFields.value[0]) cfg.startDateFieldId = dateFields.value[0].id;
     if (!cfg.endDateFieldId) cfg.endDateFieldId = dateFields.value[1]?.id || dateFields.value[0]?.id || '';
-    if (cfg.groupFieldId === '' && !props.viewMeta?.timeline?.configured) {
+    if (cfg.groupFieldId === '' && !props.viewMeta?.timeline?.configured && !props.viewMeta?.groupByFieldId) {
       const smartGroup =
-        props.fields.find((f) => /hạng mục|department|phòng ban|trạng thái|status|phụ trách|assignee/i.test(f.title)) ||
+        props.fields.find((f) => /trạng thái|status|hạng mục|department|phòng ban|phụ trách|assignee/i.test(f.title)) ||
         props.fields.find((f) => f.uidt === UITypes.SingleSelect);
       if (smartGroup) cfg.groupFieldId = smartGroup.id;
     }
@@ -998,13 +1147,20 @@ watch(
   { immediate: true },
 );
 
-function persistTimelineMeta() {
-  if (hydrating) return;
-  if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
+function persistTimelineMeta(immediate = false) {
+  if (hydrating && !immediate) return;
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  const emitPayload = () => {
     emit('saveMeta', {
+      startDateFieldId: cfg.startDateFieldId,
+      endDateFieldId: cfg.endDateFieldId,
+      groupByFieldId: cfg.groupFieldId,
       timeline: {
         configured: true,
+        setupCompleted: true,
         startDateFieldId: cfg.startDateFieldId,
         endDateFieldId: cfg.endDateFieldId,
         groupFieldId: cfg.groupFieldId,
@@ -1023,7 +1179,12 @@ function persistTimelineMeta() {
         summaryFieldId: cfg.summaryFieldId,
       },
     });
-  }, 180);
+  };
+  if (immediate) {
+    emitPayload();
+  } else {
+    saveTimer = setTimeout(emitPayload, 180);
+  }
 }
 
 watch(
@@ -1044,39 +1205,59 @@ watch(
     () => cfg.summaryFn,
     () => cfg.summaryFieldId,
   ],
-  persistTimelineMeta,
+  () => persistTimelineMeta(false),
   { deep: true },
 );
 
 function finishSetupModal() {
   cfg.configured = true;
+  cfg.setupCompleted = true;
   setupModalOpen.value = false;
-  persistTimelineMeta();
+  persistTimelineMeta(true);
 }
 
+function dismissSetupModal() {
+  setupModalOpen.value = false;
+  if (cfg.startDateFieldId) {
+    cfg.configured = true;
+    cfg.setupCompleted = true;
+    persistTimelineMeta(true);
+  }
+}
+
+// Active group field honors ViewToolbarControls `Nhóm` first, then falls back to timeline meta groupFieldId
+const toolbarPrimaryGroup = computed(() => viewStore.groups?.[0] || null);
+const effectiveGroupFieldId = computed(() => toolbarPrimaryGroup.value?.field_id || cfg.groupFieldId || '');
+const effectiveGroupDirection = computed<'asc' | 'desc'>(() =>
+  toolbarPrimaryGroup.value?.direction === 'desc' ? 'desc' : 'asc',
+);
+
 const startDateFieldTitle = computed(
-  () => props.fields.find((f) => f.id === cfg.startDateFieldId)?.title || dateFields.value[0]?.title || 'Start Date',
+  () => props.fields.find((f) => f.id === cfg.startDateFieldId)?.title || dateFields.value[0]?.title || t('pass2.startDateFallback'),
 );
 const endDateFieldTitle = computed(
   () => props.fields.find((f) => f.id === cfg.endDateFieldId)?.title || dateFields.value[1]?.title || startDateFieldTitle.value,
 );
-const groupFieldObj = computed(() => props.fields.find((f) => f.id === cfg.groupFieldId) || null);
-const groupFieldTitle = computed(() => groupFieldObj.value?.title || '');
-const milestoneFieldTitle = computed(() => checkboxFields.value[0]?.title || null);
+const effectiveGroupFieldObj = computed(() => props.fields.find((f) => f.id === effectiveGroupFieldId.value) || null);
+const effectiveGroupFieldTitle = computed(() => effectiveGroupFieldObj.value?.title || '');
+const milestoneFieldTitle = computed(() => {
+  const explicit = checkboxFields.value.find((f) => /cột mốc|milestone/i.test(f.title));
+  return explicit?.title || checkboxFields.value[0]?.title || null;
+});
 const summaryFieldObj = computed(() => props.fields.find((f) => f.id === cfg.summaryFieldId) || numericFields.value[0] || null);
 
 const cardHeightPx = computed(() => {
-  if (cfg.recordHeight === 'tall') return 56;
-  if (cfg.recordHeight === 'medium') return 42;
-  return 30;
+  if (cfg.recordHeight === 'tall') return 52;
+  if (cfg.recordHeight === 'medium') return 40;
+  return 28;
 });
-const cardRowPitchPx = computed(() => cardHeightPx.value + 8);
+const cardRowPitchPx = computed(() => cardHeightPx.value + 10);
 
 const colWidthPx = computed(() => {
   if (scale.value === 'day') return 46;
   if (scale.value === 'week') return 32;
   if (scale.value === '2weeks') return 26;
-  if (scale.value === 'month') return 22;
+  if (scale.value === 'month') return 24;
   if (scale.value === 'quarter') return 12;
   return 6;
 });
@@ -1097,8 +1278,8 @@ const parsedItems = computed<TimelineItem[]>(() => {
     if (!s || !e) continue;
     const normS = s <= e ? s : e;
     const normE = e >= s ? e : s;
-    const groups = groupFieldTitle.value
-      ? extractResourceList(r[groupFieldTitle.value])
+    const groups = effectiveGroupFieldTitle.value
+      ? extractResourceList(r[effectiveGroupFieldTitle.value])
       : [t('timelinePro.allTasks')];
     const explicitMilestone = milestoneFieldTitle.value ? Boolean(r[milestoneFieldTitle.value]) : false;
     out.push({
@@ -1141,6 +1322,9 @@ const timelineWindow = computed(() => {
   return { start: minD, end: maxD };
 });
 
+const VI_WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const EN_WD = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
 const allDays = computed(() => {
   const todayIso = formatIsoDate(parseIsoDate(new Date().toISOString())!);
   return enumerateDatesUtc(timelineWindow.value.start, timelineWindow.value.end).map((d) => {
@@ -1151,6 +1335,7 @@ const allDays = computed(() => {
       iso,
       isToday: iso === todayIso,
       isWeekend: wd === 0 || wd === 6,
+      wdShort: isVi.value ? VI_WD[wd] : EN_WD[wd],
       dayLabel: String(d.getUTCDate()),
       monthKey: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`,
       monthLabel: isVi.value
@@ -1205,14 +1390,14 @@ const weekGroups = computed(() => {
   return groups;
 });
 
-const totalWidthPx = computed(() => Math.max(700, visibleDays.value.length * colWidthPx.value));
+const totalWidthPx = computed(() => Math.max(820, visibleDays.value.length * colWidthPx.value));
 
 const todayOffsetPx = computed(() => {
   const idx = visibleDays.value.findIndex((d) => d.isToday);
   return idx >= 0 ? idx * colWidthPx.value + colWidthPx.value / 2 : -1;
 });
 
-// Swimlanes
+// Swimlanes sorted by configured Select option order (respecting asc / desc)
 const swimlanes = computed(() => {
   const map = new Map<string, TimelineItem[]>();
   for (const item of parsedItems.value) {
@@ -1222,7 +1407,7 @@ const swimlanes = computed(() => {
     }
   }
   const optColors = new Map<string, { bg: string; color: string; order: number }>();
-  const gf = groupFieldObj.value;
+  const gf = effectiveGroupFieldObj.value;
   if (gf && Array.isArray(gf.options_json?.options)) {
     gf.options_json.options.forEach((opt: any, idx: number) => {
       if (opt?.title) {
@@ -1235,12 +1420,19 @@ const swimlanes = computed(() => {
     });
   }
 
+  const dirMul = effectiveGroupDirection.value === 'desc' ? -1 : 1;
+
   return Array.from(map.entries())
     .sort(([a], [b]) => {
-      const oa = optColors.get(a)?.order ?? Number.MAX_SAFE_INTEGER;
-      const ob = optColors.get(b)?.order ?? Number.MAX_SAFE_INTEGER;
-      if (oa !== ob) return oa - ob;
-      return a.localeCompare(b);
+      const aEmpty = !a || a === 'Unassigned';
+      const bEmpty = !b || b === 'Unassigned';
+      if (aEmpty !== bEmpty) return aEmpty ? 1 : -1;
+      const oa = optColors.get(a)?.order;
+      const ob = optColors.get(b)?.order;
+      if (oa !== undefined && ob !== undefined) return (oa - ob) * dirMul;
+      if (oa !== undefined) return -1;
+      if (ob !== undefined) return 1;
+      return a.localeCompare(b) * dirMul;
     })
     .map(([key, items]) => {
       const oc = optColors.get(key);
@@ -1262,8 +1454,18 @@ function toggleLaneCollapse(key: string) {
   collapsedLanes.value = next;
 }
 
-function laneHeightPx(items: TimelineItem[]) {
-  return Math.max(72, items.length * cardRowPitchPx.value + 20);
+function emitCreateInLane(laneKey: string, isMilestone: boolean) {
+  const defaults: Record<string, any> = {};
+  if (effectiveGroupFieldTitle.value && laneKey && laneKey !== 'Unassigned' && laneKey !== t('timelinePro.allTasks')) {
+    defaults[effectiveGroupFieldTitle.value] = laneKey;
+  }
+  const todayIso = formatIsoDate(parseIsoDate(new Date().toISOString())!);
+  if (startDateFieldTitle.value) defaults[startDateFieldTitle.value] = todayIso;
+  if (endDateFieldTitle.value) defaults[endDateFieldTitle.value] = todayIso;
+  if (isMilestone && milestoneFieldTitle.value) {
+    defaults[milestoneFieldTitle.value] = true;
+  }
+  emit('createRecord', defaults);
 }
 
 // Label customization helpers
@@ -1320,7 +1522,7 @@ function formatCellLabel(rec: RecordDto, field: FieldDto): string {
   return String(v);
 }
 
-// Summarize computations (Count / Sum / Average per week/month column + per-swimlane)
+// Deduplicated Summarize computations (never double-counts across columns or multi-select lanes!)
 const summaryLabelPrefix = computed(() => {
   if (cfg.summaryFn === 'count') return t('timelinePro.fnCount');
   const fnText = cfg.summaryFn === 'sum' ? t('timelinePro.fnSum') : t('timelinePro.fnAvg');
@@ -1336,8 +1538,18 @@ function numericValueOf(rec: RecordDto): number | null {
 }
 
 function aggregateItems(items: TimelineItem[]): number {
-  if (cfg.summaryFn === 'count') return items.length;
-  const vals = items.map((it) => numericValueOf(it.record)).filter((v): v is number => v !== null);
+  // Always deduplicate by record.id so multi-select swimlanes or date buckets never double-count
+  const seen = new Set<string>();
+  const uniqueRecords: RecordDto[] = [];
+  for (const it of items) {
+    const id = String(it.record.id);
+    if (!seen.has(id)) {
+      seen.add(id);
+      uniqueRecords.push(it.record);
+    }
+  }
+  if (cfg.summaryFn === 'count') return uniqueRecords.length;
+  const vals = uniqueRecords.map((rec) => numericValueOf(rec)).filter((v): v is number => v !== null);
   if (vals.length === 0) return 0;
   const sum = vals.reduce((a, b) => a + b, 0);
   return cfg.summaryFn === 'avg' ? sum / vals.length : sum;
@@ -1350,7 +1562,6 @@ function laneSummaryValue(items: TimelineItem[]): number {
 const overallSummaryValue = computed(() => aggregateItems(parsedItems.value));
 
 const summaryBuckets = computed(() => {
-  // Bucket by week (for day/week/2weeks/month) or by month (for quarter/year)
   const useMonth = scale.value === 'quarter' || scale.value === 'year';
   const buckets: Array<{ key: string; label: string; start: Date; end: Date; colCount: number }> = [];
 
@@ -1369,12 +1580,13 @@ const summaryBuckets = computed(() => {
   }
 
   return buckets.map((b) => {
-    const overlapping = parsedItems.value.filter(
-      (it) => it.start.getTime() <= b.end.getTime() && it.end.getTime() >= b.start.getTime(),
+    // Attribute each record to the bucket containing its start date so buckets partition cleanly without 758M inflation
+    const startingInBucket = parsedItems.value.filter(
+      (it) => it.start.getTime() >= b.start.getTime() && it.start.getTime() <= b.end.getTime(),
     );
     return {
       ...b,
-      value: aggregateItems(overlapping),
+      value: aggregateItems(startingInBucket),
     };
   });
 });
@@ -1390,7 +1602,7 @@ function formatSummaryNumber(n: number): string {
   return Number.isInteger(n) ? n.toLocaleString(isVi.value ? 'vi-VN' : 'en-US') : n.toFixed(1);
 }
 
-// Card metrics & colors
+// Card metrics & colors (Airtable pastel pill bars)
 const dragState = reactive<{
   active: boolean;
   moved: boolean;
@@ -1429,29 +1641,49 @@ function barMetrics(item: TimelineItem) {
   const startIdx = dateToColIndex(s);
   const endIdx = Math.max(startIdx, dateToColIndex(e));
   const left = startIdx * colWidthPx.value + 2;
-  const width = Math.max(28, (endIdx - startIdx + 1) * colWidthPx.value - 4);
+  const width = Math.max(30, (endIdx - startIdx + 1) * colWidthPx.value - 4);
   return { left, width };
+}
+
+function offScreenDirection(item: TimelineItem): 'left' | 'right' | null {
+  const m = barMetrics(item);
+  const visibleW = Math.max(200, viewportWidthPx.value - LEFT_COL_W);
+  if (m.left + m.width < scrollLeftPx.value + 4) return 'left';
+  if (m.left > scrollLeftPx.value + visibleW - 4) return 'right';
+  return null;
+}
+
+function scrollToItem(item: TimelineItem) {
+  if (!scrollArea.value) return;
+  const m = barMetrics(item);
+  scrollArea.value.scrollTo({ left: Math.max(0, m.left - 48), behavior: 'smooth' });
+}
+
+function onAreaScroll() {
+  if (!scrollArea.value) return;
+  scrollLeftPx.value = scrollArea.value.scrollLeft;
+  viewportWidthPx.value = scrollArea.value.clientWidth;
 }
 
 function cardColorsFor(item: TimelineItem, idx: number) {
   const id = String(item.record.id);
   if (cfg.highlightCriticalPath) {
     if (criticalPath.value.nodeIds.has(id)) {
-      return { bg: '#fef3c7', accent: '#fcb400', text: '#1d1f25' };
+      return { bg: '#FEF3C7', accent: '#FCB400', text: '#1D1F25' };
     }
-    return { bg: '#e5e7eb', accent: '#aaaaaa', text: '#6b7280' };
+    return { bg: '#F3F4F6', accent: '#D1D5DB', text: '#6B7280' };
   }
   const custom = props.rowColors?.[id];
   if (custom) {
-    return { bg: `${custom}22`, accent: custom, text: '#1d1f25' };
+    return { bg: `${custom}24`, accent: custom, text: '#1D1F25' };
   }
   const palette = [
-    { bg: '#d1e2ff', accent: '#166ee1', text: '#1d1f25' },
-    { bg: '#c4ecff', accent: '#0f68a2', text: '#1d1f25' },
-    { bg: '#cff5d1', accent: '#048a0e', text: '#1d1f25' },
-    { bg: '#e0dafd', accent: '#7c37ef', text: '#1d1f25' },
-    { bg: '#ffe0cc', accent: '#d54401', text: '#1d1f25' },
-    { bg: '#ffd4e0', accent: '#dc043b', text: '#1d1f25' },
+    { bg: '#D1E2FF', accent: '#93B8F8', text: '#1D1F25' },
+    { bg: '#FCE7B2', accent: '#E8BE61', text: '#1D1F25' },
+    { bg: '#CFF5D1', accent: '#83D18A', text: '#1D1F25' },
+    { bg: '#FFD4E0', accent: '#F39BB5', text: '#1D1F25' },
+    { bg: '#C4ECFF', accent: '#7BC9F0', text: '#1D1F25' },
+    { bg: '#E0DAFD', accent: '#B4A4F6', text: '#1D1F25' },
   ];
   return palette[Math.abs(Number(item.record.id) || idx) % palette.length];
 }
@@ -1462,12 +1694,10 @@ function cardStyle(item: TimelineItem, idx: number) {
   return {
     left: `${left}px`,
     width: `${width}px`,
-    top: `${10 + idx * cardRowPitchPx.value}px`,
     height: `${cardHeightPx.value}px`,
     backgroundColor: c.bg,
-    borderLeft: `3px solid ${c.accent}`,
+    border: `1px solid ${c.accent}`,
     color: c.text,
-    boxShadow: '0 1px 2px rgba(0,0,0,0.08)',
   };
 }
 
@@ -1609,6 +1839,7 @@ function scrollToData(instant = false) {
 
 function autoScrollInitial() {
   if (!scrollArea.value) return;
+  viewportWidthPx.value = scrollArea.value.clientWidth;
   if (cfg.initialPosition === 'earliest' && parsedItems.value.length > 0) {
     scrollToData(true);
     return;
@@ -1637,9 +1868,13 @@ watch(() => props.tableId, loadDependencies, { immediate: true });
 watch(scale, () => nextTick(() => autoScrollInitial()));
 
 onMounted(() => {
-  if (!props.viewMeta?.timeline?.configured && !props.viewMeta?.timeline?.startDateFieldId && dateFields.value.length > 0) {
-    setupModalOpen.value = true;
-  }
-  setTimeout(() => autoScrollInitial(), 140);
+  nextTick(() => {
+    inlineHostReady.value = Boolean(document.getElementById('nc-view-inline-controls-host'));
+    if (scrollArea.value) viewportWidthPx.value = scrollArea.value.clientWidth;
+  });
+  setTimeout(() => {
+    inlineHostReady.value = Boolean(document.getElementById('nc-view-inline-controls-host'));
+    autoScrollInitial();
+  }, 140);
 });
 </script>

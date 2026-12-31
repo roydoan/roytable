@@ -15,8 +15,8 @@
         :style="bannerStyle"
       >
         <img
-          v-if="formMeta.logoUrl"
-          :src="formMeta.logoUrl"
+          v-if="resolvedLogoUrl"
+          :src="resolvedLogoUrl"
           alt="Form logo"
           class="h-12 w-12 rounded-[8px] object-cover bg-white p-1 shadow border border-white/60"
         />
@@ -114,7 +114,7 @@
                 v-if="designerMode && item.meta.conditions?.rules?.length"
                 class="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-600 font-medium"
               >
-                Conditional
+                {{ $t('formsPro.conditionalBadge') }}
               </span>
             </div>
 
@@ -242,6 +242,7 @@ import {
   type FormViewMeta,
   type ViewFieldDto,
 } from '@nc/shared';
+import { resolveAttachmentUrl } from '~/utils/attachmentUpload';
 
 const props = defineProps<{
   viewTitle: string;
@@ -264,6 +265,8 @@ const emit = defineEmits<{
 
 const route = useRoute();
 const { t } = useI18n();
+const config = useRuntimeConfig();
+const apiBase = (config.public.apiBase as string) || 'http://localhost:8080';
 const values = reactive<Record<string, any>>({});
 const fieldErrors = reactive<Record<string, string>>({});
 const formError = ref('');
@@ -276,10 +279,13 @@ const submittedResult = ref<{
 
 const isSurveyMode = computed(() => props.formMeta?.mode === 'survey');
 
+const resolvedLogoUrl = computed(() => resolveAttachmentUrl(props.formMeta?.logoUrl, apiBase));
+
 const bannerStyle = computed(() => {
-  if (props.formMeta?.bannerUrl) {
+  const banner = resolveAttachmentUrl(props.formMeta?.bannerUrl, apiBase);
+  if (banner) {
     return {
-      backgroundImage: `url(${props.formMeta.bannerUrl})`,
+      backgroundImage: `url(${banner})`,
       backgroundSize: 'cover',
       backgroundPosition: 'center',
     };

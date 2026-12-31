@@ -50,7 +50,7 @@
         size="small"
         @click="addWidget(w.type)"
       >
-        {{ w.label }}
+        {{ widgetTypeLabel(w) }}
       </a-button>
     </div>
 
@@ -268,21 +268,21 @@
         <div class="flex-1 overflow-y-auto p-4 space-y-3">
           <template v-if="inspectorTab === 'data'">
             <div>
-              <label class="block opacity-70 mb-1">Widget Type</label>
+              <label class="block opacity-70 mb-1">{{ $t('pivotPro.widgetTypeLabel') }}</label>
               <a-select v-model:value="selectedWidget.type" size="small" style="width: 100%" @change="saveSelectedWidget">
                 <a-select-option v-for="t in DASHBOARD_WIDGET_TYPES" :key="t.type" :value="t.type">
-                  {{ t.label }}
+                  {{ widgetTypeLabel(t) }}
                 </a-select-option>
               </a-select>
             </div>
 
             <div>
-              <label class="block opacity-70 mb-1">Title</label>
+              <label class="block opacity-70 mb-1">{{ $t('pivotPro.widgetTitleLabel') }}</label>
               <a-input v-model:value="selectedWidget.title" size="small" @blur="saveSelectedWidget" />
             </div>
 
             <div>
-              <label class="block opacity-70 mb-1">Description</label>
+              <label class="block opacity-70 mb-1">{{ $t('pivotPro.widgetDescLabel') }}</label>
               <a-input v-model:value="selectedWidget.description" size="small" @blur="saveSelectedWidget" />
             </div>
 
@@ -310,7 +310,7 @@
             <!-- Data-Bound Widgets (KPI & All 6 Charts) -->
             <template v-else>
               <div>
-                <label class="block opacity-70 mb-1">Table</label>
+                <label class="block opacity-70 mb-1">{{ $t('pivotPro.widgetTableLabel') }}</label>
                 <a-select
                   v-model:value="selectedWidget.data_config_json.tableId"
                   size="small"
@@ -646,6 +646,11 @@ const props = withDefaults(
 
 const api = useApi();
 const baseStore = useBaseStore();
+const { t } = useI18n();
+
+function widgetTypeLabel(item: { type: DashboardWidgetType; label: string }) {
+  return item.type === 'pivot' ? t('pivotPro.widgetLabel') : item.label;
+}
 
 const dashboard = ref<DashboardDto | null>(null);
 const localTitle = ref('');

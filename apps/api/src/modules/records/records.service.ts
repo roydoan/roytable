@@ -10,6 +10,9 @@ import type { Knex } from 'knex';
 import {
   AIRTABLE_40_COLORS,
   generateShortId,
+  isConditionValueComplete,
+  parseIsoDate,
+  resolveConditionDateUtc,
   UITypes,
   type FilterComparisonOp,
   type PaginatedRecordsResponse,
@@ -633,46 +636,80 @@ export class RecordsService {
     return val;
   }
 
+  private isDateFieldUidt(uidt?: string | null): boolean {
+    return Boolean(
+      uidt &&
+        [
+          UITypes.Date,
+          UITypes.DateTime,
+          UITypes.CreatedTime,
+          UITypes.LastModifiedTime,
+        ].includes(uidt as UITypes),
+    );
+  }
+
   private evaluateSingleCondition(
     row: RecordDto,
     fieldTitle: string,
     op: FilterComparisonOp | string,
     rawTarget: any,
     userCtx?: { id: string; email: string; display_name: string },
+    fieldUidt?: string | null,
   ): boolean {
     const val = row[fieldTitle];
     const target = this.resolveDynamicToken(rawTarget, userCtx);
     const strVal = this.scalarOf(val);
     const strTarget = target === null || target === undefined ? '' : String(target);
+    const isDateEval =
+      this.isDateFieldUidt(fieldUidt) ||
+      ['isBefore', 'isAfter', 'isOnOrBefore', 'isOnOrAfter'].includes(op) ||
+      Boolean(target && typeof target === 'object' && !Array.isArray(target) && 'mode' in target);
 
     switch (op) {
       case 'isBlank':
+      case 'is_empty':
         return this.isBlank(val);
       case 'isNotBlank':
+      case 'is_not_empty':
         return !this.isBlank(val);
       case 'isChecked':
         return Boolean(val);
       case 'isUnchecked':
         return !val;
       case 'eq':
-      case 'is':
+      case 'is': {
+        if (isDateEval) {
+          const targetDate = resolveConditionDateUtc(target);
+          if (!targetDate) return true;
+          const cellDate = parseIsoDate(val);
+          if (!cellDate) return false;
+          return cellDate.getTime() === targetDate.getTime();
+        }
         if (typeof val === 'number' && strTarget !== '') return val === Number(target);
         if (typeof val === 'boolean') return String(val) === strTarget.toLowerCase();
-        if (/^\d{4}-\d{2}-\d{2}$/.test(strTarget) && /^\d{4}-\d{2}-\d{2}/.test(strVal)) {
-          return strVal.slice(0, 10) === strTarget;
-        }
         return strVal === strTarget;
+      }
       case 'neq':
-      case 'isNot':
+      case 'isNot': {
+        if (isDateEval) {
+          const targetDate = resolveConditionDateUtc(target);
+          if (!targetDate) return true;
+          const cellDate = parseIsoDate(val);
+          if (!cellDate) return true;
+          return cellDate.getTime() !== targetDate.getTime();
+        }
         if (typeof val === 'number' && strTarget !== '') return val !== Number(target);
         return strVal !== strTarget;
+      }
       case 'eq_ci':
         return strVal.toLowerCase() === strTarget.toLowerCase();
       case 'neq_ci':
         return strVal.toLowerCase() !== strTarget.toLowerCase();
       case 'like':
+      case 'contains':
         return strVal.toLowerCase().includes(strTarget.toLowerCase());
       case 'notLike':
+      case 'not_contains':
         return !strVal.toLowerCase().includes(strTarget.toLowerCase());
       case 'gt':
         return Number(val) > Number(target);
@@ -692,14 +729,34 @@ export class RecordsService {
         const vals = Array.isArray(val) ? val.map((x) => this.scalarOf(x)) : [strVal];
         return !vals.some((v) => set.includes(v));
       }
-      case 'isAfter':
-        return new Date(strVal).getTime() > new Date(strTarget).getTime();
-      case 'isBefore':
-        return new Date(strVal).getTime() < new Date(strTarget).getTime();
-      case 'isOnOrAfter':
-        return new Date(strVal).getTime() >= new Date(strTarget).getTime();
-      case 'isOnOrBefore':
-        return new Date(strVal).getTime() <= new Date(strTarget).getTime();
+      case 'isAfter': {
+        const targetDate = resolveConditionDateUtc(target);
+        if (!targetDate) return true;
+        const cellDate = parseIsoDate(val);
+        if (!cellDate) return false;
+        return cellDate.getTime() > targetDate.getTime();
+      }
+      case 'isBefore': {
+        const targetDate = resolveConditionDateUtc(target);
+        if (!targetDate) return true;
+        const cellDate = parseIsoDate(val);
+        if (!cellDate) return false;
+        return cellDate.getTime() < targetDate.getTime();
+      }
+      case 'isOnOrAfter': {
+        const targetDate = resolveConditionDateUtc(target);
+        if (!targetDate) return true;
+        const cellDate = parseIsoDate(val);
+        if (!cellDate) return false;
+        return cellDate.getTime() >= targetDate.getTime();
+      }
+      case 'isOnOrBefore': {
+        const targetDate = resolveConditionDateUtc(target);
+        if (!targetDate) return true;
+        const cellDate = parseIsoDate(val);
+        if (!cellDate) return false;
+        return cellDate.getTime() <= targetDate.getTime();
+      }
       default:
         return true;
     }
@@ -712,9 +769,20 @@ export class RecordsService {
     parentId: string | null = null,
     userCtx?: { id: string; email: string; display_name: string },
   ): boolean {
-    const siblings = filters.filter(
+    const rawSiblings = filters.filter(
       (f) => f.is_enabled !== false && (f.parent_group_id ?? null) === parentId,
     );
+    const siblings = rawSiblings.filter((node) => {
+      if (node.is_group) return true;
+      if (!node.field_id) return false;
+      const field = fieldById.get(node.field_id);
+      if (!field) return false;
+      return isConditionValueComplete(
+        node.comparison_op || 'eq',
+        node.value_json,
+        this.isDateFieldUidt(field.uidt),
+      );
+    });
     if (siblings.length === 0) return true;
 
     let result = true;
@@ -732,6 +800,7 @@ export class RecordsService {
             node.comparison_op || 'eq',
             node.value_json,
             userCtx,
+            field.uidt,
           );
         }
       }
@@ -1035,7 +1104,16 @@ export class RecordsService {
         for (const rule of rules) {
           if (!rule?.color) continue;
           const clauses = Array.isArray(rule.conditions) ? rule.conditions : [];
-          if (clauses.length === 0) continue;
+          const completeClauses = clauses.filter((cl: any) => {
+            const f = cl?.fieldId ? fieldById.get(cl.fieldId) : null;
+            if (!f) return false;
+            return isConditionValueComplete(
+              cl.op || 'eq',
+              cl.value,
+              this.isDateFieldUidt(f.uidt),
+            );
+          });
+          if (completeClauses.length === 0) continue;
           const conj = rule.conjunction === 'or' ? 'or' : 'and';
           const evaluateClause = (cl: any) => {
             const f = cl?.fieldId ? fieldById.get(cl.fieldId) : null;
@@ -1046,10 +1124,13 @@ export class RecordsService {
               (cl.op || 'eq') as FilterComparisonOp,
               cl.value,
               user,
+              f.uidt,
             );
           };
           const ok =
-            conj === 'or' ? clauses.some(evaluateClause) : clauses.every(evaluateClause);
+            conj === 'or'
+              ? completeClauses.some(evaluateClause)
+              : completeClauses.every(evaluateClause);
           if (ok) {
             matchedColor = rule.color;
             break; // First matching color rule wins (Airtable behavior)
@@ -1068,7 +1149,19 @@ export class RecordsService {
           const condField = cond.field_id ? fieldById.get(cond.field_id) : null;
           const condVal = cond.value !== undefined ? cond.value : cond.value_json;
           const matches = condField
-            ? this.evaluateSingleCondition(row, condField.title, cond.comparison_op || 'eq', condVal, user)
+            ? isConditionValueComplete(
+                cond.comparison_op || 'eq',
+                condVal,
+                this.isDateFieldUidt(condField.uidt),
+              ) &&
+              this.evaluateSingleCondition(
+                row,
+                condField.title,
+                cond.comparison_op || 'eq',
+                condVal,
+                user,
+                condField.uidt,
+              )
             : Boolean(cond.always);
           if (!matches) continue;
 

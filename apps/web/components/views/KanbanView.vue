@@ -12,6 +12,15 @@
             {{ f.title }}
           </a-select-option>
         </a-select>
+        <span
+          v-if="isStackFieldLocked"
+          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium"
+          style="background: #fef2f2; color: #b91c1c"
+          :title="$t('fieldLock.cellPopoverMessage')"
+          data-testid="kanban-stack-locked-badge"
+        >
+          🔒 {{ $t('fieldLock.statusLocked') }}
+        </span>
 
         <span class="ml-1" :style="{ color: 'var(--nc-text-muted)' }">{{ $t('views.summarize') }}:</span>
         <a-select
@@ -190,9 +199,10 @@
               v-for="element in stack.items"
               :key="element.id"
               :data-find-record-id="String(element.id)"
-              draggable="true"
-              data-draggable="true"
-              class="nc-kanban-item rounded-[6px] overflow-hidden cursor-grab active:cursor-grabbing transition-all"
+              :draggable="!isStackFieldLocked"
+              :data-draggable="!isStackFieldLocked ? 'true' : 'false'"
+              class="nc-kanban-item rounded-[6px] overflow-hidden transition-all"
+              :class="isStackFieldLocked ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'"
               :style="{
                 backgroundColor: kanbanCardFindBg(element.id) || 'var(--nc-bg-elevated)',
                 borderLeft: rowColors[String(element.id)] ? `4px solid ${rowColors[String(element.id)]}` : undefined,
@@ -356,6 +366,7 @@
 
 <script setup lang="ts">
 import { UITypes, type FieldDto, type RecordDto } from '@nc/shared';
+import { message } from 'ant-design-vue';
 import { formatCellDisplay, formatCurrencyValue, resolveSelectOptionStyle } from '~/utils/cellFormat';
 
 const props = withDefaults(
@@ -519,6 +530,15 @@ const attachmentFields = computed(() =>
 
 const stackField = computed(
   () => stackableFields.value.find((f) => f.id === stackFieldId.value) || stackableFields.value[0] || null,
+);
+
+const isStackFieldLocked = computed(() =>
+  Boolean(
+    stackField.value &&
+      (stackField.value.is_computed ||
+        stackField.value.is_system ||
+        stackField.value.options_json?.readOnlyLock?.locked === true),
+  ),
 );
 
 const displayFieldTitle = computed(
@@ -744,6 +764,11 @@ function formatVal(val: any, field?: FieldDto): string {
 }
 
 function onCardDragStart(e: DragEvent, rec: RecordDto, sourceStackKey: string) {
+  if (isStackFieldLocked.value) {
+    e.preventDefault();
+    message.warning(t('pass2.cannotMoveLockedKanban', { field: stackField.value?.title || '' }));
+    return;
+  }
   draggingRowId.value = String(rec.id);
   draggingSourceKey.value = sourceStackKey;
   if (e.dataTransfer) {
@@ -788,6 +813,10 @@ function onCardDropOnCard(targetStack: KanbanStack, targetCardId: string) {
   }
 
   // Cross-stack move
+  if (isStackFieldLocked.value) {
+    message.warning(t('pass2.cannotMoveLockedKanban', { field: stackField.value.title }));
+    return;
+  }
   const rec = props.records.find((r) => String(r.id) === rowId);
   if (rec) {
     emit('move-record', rec.id, stackField.value.title, targetStack.rawValue);
@@ -934,6 +963,10 @@ async function onStackDrop(targetStack: KanbanStack) {
   draggingRowId.value = null;
   draggingSourceKey.value = null;
   if (!rowId || !stackField.value || sourceKey === targetStack.key) return;
+  if (isStackFieldLocked.value) {
+    message.warning(t('pass2.cannotMoveLockedKanban', { field: stackField.value.title }));
+    return;
+  }
   const rec = props.records.find((r) => String(r.id) === rowId);
   if (rec) {
     emit('move-record', rec.id, stackField.value.title, targetStack.rawValue);

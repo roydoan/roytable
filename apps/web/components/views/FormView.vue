@@ -265,25 +265,31 @@
                   {{ f.title }}
                 </a-select-option>
               </a-select>
-              <div class="flex gap-1">
-                <a-select v-model:value="rule.op" size="small" style="width: 112px" data-testid="form-cond-op-select">
-                  <a-select-option value="eq">{{ $t('formsPro.opEq') }}</a-select-option>
-                  <a-select-option value="neq">{{ $t('formsPro.opNeq') }}</a-select-option>
-                  <a-select-option value="contains">{{ $t('formsPro.opContains') }}</a-select-option>
+              <div class="flex gap-1 items-center">
+                <a-select v-model:value="rule.op" size="small" class="flex-1 min-w-0" data-testid="form-cond-op-select">
+                  <a-select-option value="eq">{{ $t('conditionBuilder.opEq') }}</a-select-option>
+                  <a-select-option value="neq">{{ $t('conditionBuilder.opNeq') }}</a-select-option>
+                  <a-select-option value="contains">{{ $t('conditionBuilder.opContains') }}</a-select-option>
+                  <a-select-option value="notContains">{{ $t('conditionBuilder.opNotContains') }}</a-select-option>
+                  <a-select-option value="isBefore">{{ $t('conditionBuilder.opIsBefore') }}</a-select-option>
+                  <a-select-option value="isAfter">{{ $t('conditionBuilder.opIsAfter') }}</a-select-option>
+                  <a-select-option value="isOnOrBefore">{{ $t('conditionBuilder.opIsOnOrBefore') }}</a-select-option>
+                  <a-select-option value="isOnOrAfter">{{ $t('conditionBuilder.opIsOnOrAfter') }}</a-select-option>
                   <a-select-option value="gt">&gt;</a-select-option>
                   <a-select-option value="lt">&lt;</a-select-option>
                   <a-select-option value="isBlank">{{ $t('formsPro.opBlank') }}</a-select-option>
                   <a-select-option value="isNotBlank">{{ $t('formsPro.opNotBlank') }}</a-select-option>
                 </a-select>
-                <a-input
-                  v-if="rule.op !== 'isBlank' && rule.op !== 'isNotBlank'"
-                  v-model:value="rule.value"
-                  size="small"
-                  :placeholder="$t('colorConfig.valuePlaceholder')"
-                  data-testid="form-cond-value-input"
-                />
-                <a-button size="small" danger type="text" @click="condRules.splice(i, 1)">×</a-button>
+                <a-button size="small" danger type="text" class="shrink-0" @click="condRules.splice(i, 1)">×</a-button>
               </div>
+              <ViewsConditionValueInput
+                v-if="rule.op !== 'isBlank' && rule.op !== 'isNotBlank'"
+                :field="fields.find((x) => x.id === rule.fieldId) || null"
+                :op="rule.op"
+                :model-value="rule.value"
+                class="w-full"
+                @update:model-value="(v) => (rule.value = v)"
+              />
             </div>
             <a-button size="small" block @click="addConditionRule">
               + {{ $t('colorConfig.addCondition') }}
@@ -311,6 +317,7 @@ import type {
   ViewFieldDto,
 } from '@nc/shared';
 import { message } from 'ant-design-vue';
+import { uploadAttachmentFile } from '~/utils/attachmentUpload';
 
 const props = defineProps<{
   viewId: string;
@@ -439,19 +446,17 @@ async function uploadBrandingImage(ev: Event, targetKey: 'logoUrl' | 'bannerUrl'
   const file = input.files?.[0];
   if (!file) return;
   try {
-    const fd = new FormData();
-    fd.append('file', file);
-    const res = await api.request<any>('/api/v1/attachments/upload', {
-      method: 'POST',
-      body: fd,
-    });
-    const url = res?.url || res?.path || '';
+    const config = useRuntimeConfig();
+    const apiBase = (config.public.apiBase as string) || 'http://localhost:8080';
+    const token = import.meta.client ? localStorage.getItem('nc_jwt_token') : null;
+    const res = await uploadAttachmentFile(file, apiBase, token);
+    const url = res?.url || (res as any)?.path || '';
     if (url) {
       formMeta[targetKey] = url;
       message.success(t('formsPro.uploadSuccess'));
     }
   } catch (err: any) {
-    message.error(err?.data?.message || 'Upload failed');
+    message.error(err?.data?.message || err?.message || 'Upload failed');
   } finally {
     input.value = '';
   }
@@ -461,7 +466,7 @@ async function saveFormMeta() {
   savingMeta.value = true;
   try {
     emit('saveMeta', { form: effectiveFormMeta.value });
-    message.success('Form settings saved');
+    message.success(t('formsPro.formSettingsSaved'));
   } finally {
     savingMeta.value = false;
   }
@@ -491,7 +496,7 @@ async function saveFieldMeta() {
           : undefined,
     };
     emit('saveFieldMeta', selectedFieldId.value, payload);
-    message.success('Field rules saved');
+    message.success(t('formsPro.fieldRulesSaved'));
   } finally {
     savingField.value = false;
   }
@@ -511,7 +516,7 @@ function copyPrefillUrl() {
   const sampleField = props.fields.find((f) => !f.is_system && !f.is_computed);
   const url = `${window.location.href}${window.location.search ? '&' : '?'}prefill_${encodeURIComponent(sampleField?.title || 'Title')}=SampleValue`;
   navigator.clipboard?.writeText(url);
-  message.success('Prefill URL copied');
+  message.success(t('formsPro.prefillCopied'));
 }
 
 watch(

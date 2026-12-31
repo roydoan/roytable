@@ -114,14 +114,44 @@ export interface GanttRescheduleResponse {
 // M3.4 — FORM VIEW (STANDARD + SURVEY, VALIDATION, CONDITIONALS, SCHEDULE)
 // ============================================================================
 
+export type DateFilterMode =
+  | 'exact_date'
+  | 'today'
+  | 'tomorrow'
+  | 'yesterday'
+  | 'one_week_ago'
+  | 'one_week_from_now'
+  | 'one_month_ago'
+  | 'one_month_from_now'
+  | 'days_ago'
+  | 'days_from_now';
+
+export interface DateConditionValue {
+  mode: DateFilterMode;
+  date?: string | null;
+  days?: number | string | null;
+}
+
 export type FormMode = 'standard' | 'survey';
 export type FormConditionOp =
   | 'eq'
   | 'neq'
   | 'contains'
   | 'notContains'
+  | 'like'
+  | 'notLike'
+  | 'anyOf'
+  | 'notAnyOf'
   | 'gt'
   | 'lt'
+  | 'gte'
+  | 'lte'
+  | 'isBefore'
+  | 'isAfter'
+  | 'isOnOrBefore'
+  | 'isOnOrAfter'
+  | 'isChecked'
+  | 'isUnchecked'
   | 'isBlank'
   | 'isNotBlank';
 
@@ -197,7 +227,27 @@ export interface FormValidationResult {
 
 export interface ViewColorConditionClause {
   fieldId: string;
-  op: 'eq' | 'neq' | 'contains' | 'notContains' | 'gt' | 'lt' | 'isBlank' | 'isNotBlank';
+  op:
+    | 'eq'
+    | 'neq'
+    | 'contains'
+    | 'notContains'
+    | 'like'
+    | 'notLike'
+    | 'anyOf'
+    | 'notAnyOf'
+    | 'gt'
+    | 'lt'
+    | 'gte'
+    | 'lte'
+    | 'isBefore'
+    | 'isAfter'
+    | 'isOnOrBefore'
+    | 'isOnOrAfter'
+    | 'isChecked'
+    | 'isUnchecked'
+    | 'isBlank'
+    | 'isNotBlank';
   value?: any;
 }
 
